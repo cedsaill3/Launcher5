@@ -72,6 +72,10 @@ Pour revenir à ton ancien `autoload.txt` : **Paramètres › Démarrage de Laun
 retire la tuile (en gardant tes réglages ou en effaçant tout). Redémarre ensuite la console :
 la tuile disparaît de l'accueil.
 
+**Payload Manager** : pour y retrouver Launcher5 avec son icône, ajoute cette source dans
+ses sources (Gérer les sources) :
+`https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`
+
 Testé sur CFI-1216A, firmware 13.60.
 
 ## Mises à jour
@@ -151,6 +155,9 @@ Coming from a previous version: accept the update offered in the launcher (or se
 
 **Uninstall:** *Settings › Uninstall Launcher5* restores your original `autoload.txt` and removes
 the tile; restart the console and the tile is gone from the home screen.
+
+**Payload Manager:** to get Launcher5 there with its icon, add this source in its sources list:
+`https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`
 
 **Updates:** the launcher checks GitHub once a day; *Settings › Update* downloads the new version,
 verifies its SHA-256 and installs it. It is saved on the console as `/data/launcher5/launcher5.elf`:
