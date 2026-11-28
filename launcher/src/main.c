@@ -130,14 +130,14 @@ static const char *PALETTE_NAMES[] = {
 /* ------------------------------------------------------------------ */
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
-enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_XPL, SEC_SYS, SEC_COUNT };
+enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS, SEC_COUNT };
 static const char *SEC_NAMES[SEC_COUNT] = {
   "Mes dossiers", "Favoris", "Jeux PS5", "Jeux PS4", "Médias", "Homebrews", "Émulateurs", "Payloads", "Plus joués",
-  "Récents", "Xplorer", "Paramètres"
+  "Récents", "Mods", "Xplorer", "Paramètres"
 };
 /* ordre d'affichage des sections (« Mes dossiers » apres les emulateurs) */
 static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_HOME, SEC_PAYLOAD,
-                                          SEC_TOP, SEC_RECENT, SEC_XPL, SEC_SYS };
+                                          SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS };
 static int sec_pos(int s) { int i = 0; while (i < SEC_COUNT - 1 && SEC_ORDER[i] != s) i++; return i; }
 /* sections triees par nom : saut par lettre (L2 / R2) */
 #define SEC_SORTED_BY_NAME(s) ((s) != SEC_HOME && (s) != SEC_RECENT && (s) != SEC_TOP)
@@ -175,11 +175,15 @@ enum {
 };
 
 typedef struct { int is_folder; int index; App *app; Node *node; } Entry;
-#define GXMODE (S.base && S.base->layout == LAYOUT_GX && S.sec != SEC_SYS && S.sec != SEC_XPL)   /* ecran des jeux facon loader GX */
-#define XMBMODE (S.base && S.base->layout == LAYOUT_XMB && S.sec != SEC_SYS && S.sec != SEC_XPL) /* ecran des jeux facon XMB */
+#define GXMODE (S.base && S.base->layout == LAYOUT_GX && S.sec != SEC_SYS && S.sec != SEC_XPL && S.sec != SEC_MODS)   /* ecran des jeux facon loader GX */
+#define XMBMODE (S.base && S.base->layout == LAYOUT_XMB && S.sec != SEC_SYS && S.sec != SEC_XPL && S.sec != SEC_MODS) /* ecran des jeux facon XMB */
 typedef struct { char label[96]; int action; } Choice;
 typedef struct { Node *folder; char label[128]; } FolderChoice;
 static void draw_xplorer(void);                  /* Launcher5 Xplorer */
+static void draw_mods(void);                     /* section Mods */
+static void mods_input(int in);
+static void mods_tick(void);
+static const char *mods_hint(void);
 static const char *xpl_hint(void);
 static void xpl_input(int in);
 static void xpl_tick(void);
@@ -659,7 +663,7 @@ static int pay_shadowed(const App *a) {
 }
 
 static void build_entries(void) {
-  if (search_q[0] && S.sec != SEC_SYS && S.sec != SEC_XPL) {   /* resultats de la recherche, toutes sections confondues */
+  if (search_q[0] && S.sec != SEC_SYS && S.sec != SEC_XPL && S.sec != SEC_MODS) {   /* resultats de la recherche, toutes sections confondues */
     S.nentries = 0;
     for (int i = 0; i < S.menu.napps; i++) {
       App *a = &S.menu.apps[i];
@@ -717,6 +721,7 @@ static void update_sections(void) {
     if (menu_is_fav(&S.menu, a->id)) S.sec_has[SEC_FAV] = 1;
   }
   S.sec_has[SEC_XPL] = 1;                        /* Launcher5 Xplorer : toujours la */
+  S.sec_has[SEC_MODS] = 1;                       /* patchs de jeux */
 }
 
 static int *cur_sel(void) { return S.sec == SEC_HOME ? &S.sel[S.depth] : &S.sec_sel[S.sec]; }
@@ -3131,6 +3136,7 @@ static void draw_footer(void) {
   default:
     if (S.sec == SEC_SYS) { hint = "▲▼  Choisir      ◀ ▶  Modifier      ✕  Valider      L1 R1  Sections"; break; }
     if (S.sec == SEC_XPL) { hint = xpl_hint(); break; }
+    if (S.sec == SEC_MODS) { hint = mods_hint(); break; }
     snprintf(buf, sizeof buf, tr("%s      L1 R1  Sections      Pavé tactile  Vue : %s"),
              tr(S.sec == SEC_HOME ? (S.depth ? "✕  Ouvrir      ○  Retour      △  Options      □  Déplacer"
                                              : "✕  Ouvrir / Jouer      △  Options      □  Déplacer")
@@ -3754,7 +3760,7 @@ static void gx_build_bg(void) {
 
 /* barre d'icones du haut : une case par section */
 static void gx_toolbar(void) {
-  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "⇆", "⚙" };
+  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙" };
   int n = 0, cw = 92, ch = 62;
   for (int k = 0; k < SEC_COUNT; k++) if (S.sec_has[SEC_ORDER[k]]) n++;
   int tw = n * cw, x = (W - tw) / 2, y = 26;
@@ -3985,7 +3991,7 @@ static void xmb_glow(int cx, int cy, int rw, int rh, uint32_t c, int a) {
 }
 
 static void draw_xmb(Entry *e) {
-  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "⇆", "⚙" };
+  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙" };
   static float wave, colx = -1, fade = 1;
   static int last_sec = -1, last_depth = -1;
   const int CX = 440, ROW = 262, XGAP = 250;      /* colonne choisie, ligne des categories */
@@ -4123,6 +4129,7 @@ static void draw(void) {
   check_tile_shape();
   update_sections();
   xpl_tick();                                    /* Xplorer : operation suivie meme hors de la section */
+  mods_tick();                                   /* Mods : fin de telechargement, jeu a lancer */
   static int opened, want_resume;                /* a l'ouverture : premiere section dans l'ordre */
   if (!opened || !S.sec_has[S.sec]) {
     if (!opened) want_resume = 1;
@@ -4187,6 +4194,7 @@ static void draw(void) {
     int tdx, tdy;
     if (tr_offset(&tdx, &tdy)) { SDL_Rect vp = { tdx, tdy, W, H }; SDL_RenderSetViewport(S.r, &vp); }
     if (S.sec == SEC_XPL) draw_xplorer();
+    else if (S.sec == SEC_MODS) draw_mods();
     else switch (S.menu.view) {
     case VIEW_GRID: if (S.sec == SEC_SYS) draw_settings(); else draw_grid(); break;
     case VIEW_CLASSIC: if (S.sec == SEC_SYS) draw_settings(); else { draw_hero(e); draw_carousel(); } break;
@@ -4196,7 +4204,7 @@ static void draw(void) {
   }
   draw_footer();
 overlays:
-  if (((filter_now && S.sec != SEC_HOME) || search_q[0]) && S.sec != SEC_SYS && S.sec != SEC_XPL && S.mode != MODE_THEME) {
+  if (((filter_now && S.sec != SEC_HOME) || search_q[0]) && S.sec != SEC_SYS && S.sec != SEC_XPL && S.sec != SEC_MODS && S.mode != MODE_THEME) {
     char fl[200];
     if (search_q[0]) snprintf(fl, sizeof fl, tr("« %s »  ·  ○ effacer"), search_q);
     else snprintf(fl, sizeof fl, "□  %s", tr(FILTER_NAMES[filter_now]));
@@ -6434,6 +6442,57 @@ static void pcat_save(const char *name, const unsigned char *d, size_t n) {
   if (w != n || rename(t, p)) remove(t);
 }
 
+/* Payloads absents de la liste officielle : pris directement dans les releases GitHub de leur
+   auteur (derniere version, empreinte fournie par GitHub), au meme format que la liste. */
+static const struct { const char *repo, *name, *cat, *desc; } PCAT_GH[] = {
+  { "HSgod/ps5-fpsunlocker-gta6", "GTAVI.UnlockFPS", "Utilities & Tools",
+    "Unlocks the 30 FPS cap of GTA VI and sets the render resolution (load it before starting the game)" },
+};
+static void pcat_extra(PCat **it, int *cnt) {
+  json_t *list = json_array();
+  for (size_t i = 0; i < sizeof PCAT_GH / sizeof PCAT_GH[0]; i++) {
+    char api[200];
+    snprintf(api, sizeof api, "https://api.github.com/repos/%s/releases/latest", PCAT_GH[i].repo);
+    unsigned char *d; size_t n;
+    if (plat_https_get(api, &d, &n, 1 << 20) != 200) continue;
+    json_t *j = json_loadb((const char *)d, n, 0, NULL), *a;
+    free(d);
+    const char *tag = json_string_value(json_object_get(j, "tag_name"));
+    size_t k;
+    json_array_foreach(json_object_get(j, "assets"), k, a) {
+      const char *nm = json_string_value(json_object_get(a, "name"));
+      const char *u = json_string_value(json_object_get(a, "browser_download_url"));
+      const char *dg = json_string_value(json_object_get(a, "digest"));
+      size_t l = nm ? strlen(nm) : 0;
+      if (!u || !dg || strncmp(dg, "sha256:", 7) || l < 5 || strcasecmp(nm + l - 4, ".elf")) continue;
+      json_array_append_new(list, json_pack("{s:s, s:s, s:s, s:s, s:s, s:s}", "name", PCAT_GH[i].name, "url", u,
+                                            "checksum", dg + 7, "version", tag ? tag : "", "category", PCAT_GH[i].cat,
+                                            "description", PCAT_GH[i].desc));
+      break;
+    }
+    json_decref(j);
+  }
+  json_t *root = json_pack("{s:o}", "payloads", list);
+  if (json_array_size(list)) {                   /* gardee pour le mode sans reseau */
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/cache/payloads_extra.json", plat_data_dir());
+    json_dump_file(root, p, 0);
+  } else {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/cache/payloads_extra.json", plat_data_dir());
+    json_decref(root);
+    root = json_load_file(p, 0, NULL);
+  }
+  PCat *ex = NULL;
+  int ne = pcat_parse(root, &ex);
+  json_decref(root);
+  if (ne > 0) {
+    PCat *r = realloc(*it, sizeof **it * (size_t)(*cnt + ne));
+    if (r) { memcpy(r + *cnt, ex, sizeof *ex * (size_t)ne); *it = r; *cnt += ne; }
+  }
+  free(ex);
+}
+
 static int pcat_fetch_thread(void *u) {
   (void)u;
   unsigned char *d; size_t n;
@@ -6471,6 +6530,7 @@ static int pcat_fetch_thread(void *u) {
     json_decref(j);
     offline = cnt > 0;
   }
+  if (cnt) pcat_extra(&it, &cnt);               /* payloads pris chez leur auteur (GitHub) */
   PCT.next = it; PCT.next_n = cnt; PCT.offline = offline;
   if (!cnt) snprintf(PCT.err, sizeof PCT.err, "%s", code ? "La liste des payloads est illisible" : "Pas d'accès à Internet");
   SDL_AtomicSet(&PCT.ready, 1);
@@ -6524,7 +6584,7 @@ static int pcat_download(const PCat *c, const char *source, char *msg, size_t mn
 
 static int pcat_job_thread(void *u) {
   PCat *c = u;
-  int ok = !pcat_download(c, "ps5-payloads-mirror", PCT.job_msg, sizeof PCT.job_msg);
+  int ok = !pcat_download(c, strstr(c->url, "/ps5-payloads-mirror/") ? "ps5-payloads-mirror" : "github", PCT.job_msg, sizeof PCT.job_msg);
   PCT.job_ok = ok;
   snprintf(PCT.job_file, sizeof PCT.job_file, "%s", c->file);
   free(c);
@@ -8903,6 +8963,418 @@ static void draw_xplorer(void) {
   else if (XS.view == XV_FILE) draw_xpl_file();
 }
 
+/* ------------------------------------------------------------------ */
+/* Section Mods : patchs de jeux pris directement chez leur auteur     */
+/* (releases GitHub, empreintes verifiees). Le payload va dans          */
+/* /data/payloads, le fichier XML eventuel dans le dossier de           */
+/* PS Patch System. « Jouer avec le patch » l'envoie puis lance le jeu. */
+/* ------------------------------------------------------------------ */
+typedef struct {
+  const char *name, *game, *title_id, *game_ver, *repo, *elf, *xml, *xml_dir, *cfg, *desc;
+} ModDef;
+static const ModDef MODS[] = {
+  { "VI-Patch", "Grand Theft Auto VI", "PPSA38500", "01.002.001", "ZiZc3/VI-Patch", "vi-patch.elf", "PPSA38500.xml",
+    "/data/user/patches/xml_prospero", "/data/vi-patch/vipatch.txt",
+    "60 FPS, 1080p, météo, vue à la première personne, effets de l'image…" },
+};
+#define NMODS ((int)(sizeof MODS / sizeof MODS[0]))
+
+enum { MV_LIST, MV_CFG };
+enum { MA_INSTALL, MA_PLAY, MA_SEND, MA_CFG, MA_REMOVE };
+static struct {
+  int sel, focus, act_sel, view, cfg_sel, cfg_top;
+  int nacts, acts[8];
+  SDL_atomic_t busy, done;                       /* fil en cours, resultat pret */
+  int checked[NMODS];                            /* 0 rien, 1 en cours, 2 connu, 3 echec */
+  char latest[NMODS][24], url_elf[NMODS][300], sha_elf[NMODS][72], url_xml[NMODS][300], sha_xml[NMODS][72];
+  char msg[160];
+  int job_ok, job_mod;
+  Uint32 play_at;                                /* « Jouer avec le patch » : lancement du jeu differe */
+  int play_mod;
+  char iv[NMODS][24], gv[NMODS][24];             /* versions installee / du jeu (cache) */
+  int game[NMODS];
+  Uint32 seen_at;
+  char cfg_key[40][64];
+  char cfg_val[40];
+  int ncfg;
+} MD;
+
+static void mods_refresh(int force);
+static void mod_payload_path(int m, char *out, size_t n) { snprintf(out, n, "%s/data/payloads/%s", plat_root(), MODS[m].elf); }
+
+/* version installee (fiche posee a cote du payload), "" si absent */
+static void mod_installed(int m, char *ver, size_t n) {
+  char p[PATH_LEN + 8];
+  ver[0] = 0;
+  mod_payload_path(m, p, sizeof p - 6);
+  if (access(p, R_OK)) return;
+  strcat(p, ".json");
+  json_t *j = json_load_file(p, 0, NULL);
+  const char *v = json_string_value(json_object_get(j, "version"));
+  snprintf(ver, n, "%s", v ? v : "?");
+  json_decref(j);
+}
+
+/* le jeu est-il installe, et dans quelle version ? */
+static int mod_game(int m, char *ver, size_t n) {
+  char p[PATH_LEN];
+  ver[0] = 0;
+  snprintf(p, sizeof p, "%s/user/appmeta/%s/param.json", plat_root(), MODS[m].title_id);   /* jeux installes ou montes */
+  json_t *j = json_load_file(p, 0, NULL);
+  if (!j) {
+    snprintf(p, sizeof p, "%s/user/app/%s/sce_sys/param.json", plat_root(), MODS[m].title_id);
+    j = json_load_file(p, 0, NULL);
+  }
+  if (!j) return menu_find_app(&S.menu, MODS[m].title_id) != NULL;
+  const char *v = json_string_value(json_object_get(j, "contentVersion"));
+  if (v) snprintf(ver, n, "%s", v);
+  json_decref(j);
+  return 1;
+}
+
+static int mod_check_thread(void *u) {
+  int m = (int)(intptr_t)u;
+  char api[200];
+  snprintf(api, sizeof api, "https://api.github.com/repos/%s/releases/latest", MODS[m].repo);
+  unsigned char *d; size_t n;
+  int ok = 0;
+  if (plat_https_get(api, &d, &n, 1 << 20) == 200) {
+    json_t *j = json_loadb((const char *)d, n, 0, NULL), *a;
+    free(d);
+    const char *tag = json_string_value(json_object_get(j, "tag_name"));
+    size_t k;
+    MD.url_elf[m][0] = MD.url_xml[m][0] = 0;
+    json_array_foreach(json_object_get(j, "assets"), k, a) {
+      const char *nm = json_string_value(json_object_get(a, "name"));
+      const char *url = json_string_value(json_object_get(a, "browser_download_url"));
+      const char *dg = json_string_value(json_object_get(a, "digest"));
+      if (!nm || !url || !dg || strncmp(dg, "sha256:", 7) || strncmp(url, "https://github.com/", 19)) continue;
+      if (!strcmp(nm, MODS[m].elf)) { snprintf(MD.url_elf[m], 300, "%s", url); snprintf(MD.sha_elf[m], 72, "%s", dg + 7); }
+      else if (MODS[m].xml && !strcmp(nm, MODS[m].xml)) { snprintf(MD.url_xml[m], 300, "%s", url); snprintf(MD.sha_xml[m], 72, "%s", dg + 7); }
+    }
+    snprintf(MD.latest[m], sizeof MD.latest[m], "%s", tag ? tag : "");
+    ok = MD.url_elf[m][0] != 0;
+    json_decref(j);
+  }
+  MD.checked[m] = ok ? 2 : 3;
+  if (!ok) plat_log("mods : %s introuvable sur GitHub", MODS[m].name);
+  SDL_AtomicSet(&MD.busy, 0);
+  return 0;
+}
+
+static void mod_check(int m) {
+  if (SDL_AtomicGet(&MD.busy) || MD.checked[m] == 1 || MD.checked[m] == 2) return;
+  MD.checked[m] = 1;
+  SDL_AtomicSet(&MD.busy, 1);
+  SDL_Thread *t = SDL_CreateThread(mod_check_thread, "l5mods", (void *)(intptr_t)m);
+  if (t) SDL_DetachThread(t); else { MD.checked[m] = 3; SDL_AtomicSet(&MD.busy, 0); }
+}
+
+/* fichier telecharge, empreinte verifiee, ecrit sans jamais laisser de fichier a moitie */
+static int mod_fetch(const char *url, const char *sha, const char *dir, const char *name) {
+  unsigned char *d; size_t n;
+  if (plat_https_get(url, &d, &n, 64 << 20) != 200) return -1;
+  char hex[65];
+  sha256_hex(d, n, hex);
+  if (strcasecmp(hex, sha)) { free(d); plat_log("mods : empreinte incorrecte pour %s, fichier refuse", name); return -2; }
+  char m[PATH_LEN], dst[PATH_LEN + 80], tmp[PATH_LEN + 90];
+  snprintf(m, sizeof m, "%s%s", plat_root(), dir);
+  for (char *q = m + 1; *q; q++) if (*q == '/') { *q = 0; mkdir(m, 0777); *q = '/'; }
+  mkdir(m, 0777);
+  snprintf(dst, sizeof dst, "%s/%s", m, name);
+  snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+  FILE *f = fopen(tmp, "wb");
+  size_t w = f ? fwrite(d, 1, n, f) : 0;
+  if (f) fclose(f);
+  free(d);
+  if (w != n || rename(tmp, dst)) { remove(tmp); return -1; }
+  return 0;
+}
+
+static int mod_install_thread(void *u) {
+  int m = (int)(intptr_t)u;
+  PCat c;
+  memset(&c, 0, sizeof c);
+  snprintf(c.name, sizeof c.name, "%s", MODS[m].name);
+  snprintf(c.file, sizeof c.file, "%s", MODS[m].elf);
+  snprintf(c.url, sizeof c.url, "%s", MD.url_elf[m]);
+  snprintf(c.sha, sizeof c.sha, "%s", MD.sha_elf[m]);
+  snprintf(c.ver, sizeof c.ver, "%s", MD.latest[m]);
+  snprintf(c.cat, sizeof c.cat, "Mods");
+  snprintf(c.desc, sizeof c.desc, "%s", MODS[m].desc);
+  MD.msg[0] = 0;
+  int ok = !pcat_download(&c, "github", MD.msg, sizeof MD.msg);   /* payload + sa fiche, empreinte verifiee */
+  if (ok && MD.url_xml[m][0] && mod_fetch(MD.url_xml[m], MD.sha_xml[m], MODS[m].xml_dir, MODS[m].xml)) {
+    ok = 0;
+    snprintf(MD.msg, sizeof MD.msg, "%s", tr("Fichier XML du patch non installé"));
+  }
+  MD.job_ok = ok;
+  MD.job_mod = m;
+  plat_log("mods : %s %s %s", MODS[m].name, MD.latest[m], ok ? "installe (empreintes verifiees)" : "non installe");
+  SDL_AtomicSet(&MD.done, 1);
+  SDL_AtomicSet(&MD.busy, 0);
+  return 0;
+}
+
+static void mod_install(int m) {
+  if (SDL_AtomicGet(&MD.busy)) { toast("Un téléchargement est déjà en cours"); return; }
+  if (MD.checked[m] != 2) { mod_check(m); toast("Recherche de la dernière version…"); return; }
+  SDL_AtomicSet(&MD.busy, 1);
+  SDL_Thread *t = SDL_CreateThread(mod_install_thread, "l5modinst", (void *)(intptr_t)m);
+  if (t) { SDL_DetachThread(t); toast("Téléchargement du patch…"); }
+  else { SDL_AtomicSet(&MD.busy, 0); toast("Pas de fil disponible"); }
+}
+
+static void mod_remove(int m) {
+  char p[PATH_LEN + 8];
+  mod_payload_path(m, p, sizeof p - 6);
+  remove(p);
+  strcat(p, ".json");
+  remove(p);
+  if (MODS[m].xml) {
+    char x[PATH_LEN + 80];
+    snprintf(x, sizeof x, "%s%s/%s", plat_root(), MODS[m].xml_dir, MODS[m].xml);
+    remove(x);
+  }
+  mods_refresh(1);
+  plat_log("mods : %s desinstalle", MODS[m].name);
+  toast("Patch désinstallé");
+}
+
+static App *mod_app(int m) {
+  char id[ID_LEN];
+  snprintf(id, sizeof id, "elf:%.35s", MODS[m].elf);
+  return menu_find_app(&S.menu, id);
+}
+
+static int mod_send(int m) {                     /* 0 : patch envoye */
+  App *a = mod_app(m);
+  static App tmp;                                /* pas encore dans la liste : envoye depuis son fichier */
+  if (!a) {
+    char p[PATH_LEN];
+    mod_payload_path(m, p, sizeof p);
+    if (access(p, R_OK)) { sfx(SFX_ERROR); toast("Installe d'abord le patch"); return -1; }
+    memset(&tmp, 0, sizeof tmp);
+    tmp.kind = KIND_PAYLOAD;
+    snprintf(tmp.id, sizeof tmp.id, "elf:%.35s", MODS[m].elf);
+    snprintf(tmp.title, sizeof tmp.title, "%s", MODS[m].name);
+    snprintf(tmp.path, sizeof tmp.path, "%s", p);
+    a = &tmp;
+  }
+  launch(a);
+  return 0;
+}
+
+/* reglages du patch (fichier « Nom=0/1 » cree par le patch a son premier envoi) */
+static void mod_cfg_load(int m) {
+  char p[PATH_LEN];
+  snprintf(p, sizeof p, "%s%s", plat_root(), MODS[m].cfg);
+  MD.ncfg = 0;
+  FILE *f = fopen(p, "r");
+  char l[256];
+  while (f && MD.ncfg < 40 && fgets(l, sizeof l, f)) {
+    char *eq = strchr(l, '=');
+    if (!eq || eq == l || (eq[1] != '0' && eq[1] != '1')) continue;
+    snprintf(MD.cfg_key[MD.ncfg], sizeof MD.cfg_key[0], "%.*s", (int)(eq - l), l);
+    MD.cfg_val[MD.ncfg] = eq[1];
+    MD.ncfg++;
+  }
+  if (f) fclose(f);
+}
+static int mod_cfg_toggle(int m, int i) {        /* change un seul chiffre, le reste du fichier est garde */
+  char p[PATH_LEN], t[PATH_LEN + 8];
+  snprintf(p, sizeof p, "%s%s", plat_root(), MODS[m].cfg);
+  snprintf(t, sizeof t, "%s.tmp", p);
+  FILE *f = fopen(p, "r"), *o = f ? fopen(t, "w") : NULL;
+  if (!o) { if (f) fclose(f); return -1; }
+  char l[256];
+  while (fgets(l, sizeof l, f)) {
+    char *eq = strchr(l, '=');
+    if (eq && (size_t)(eq - l) == strlen(MD.cfg_key[i]) && !strncmp(l, MD.cfg_key[i], (size_t)(eq - l)) && (eq[1] == '0' || eq[1] == '1'))
+      eq[1] = eq[1] == '1' ? '0' : '1';
+    fputs(l, o);
+  }
+  fclose(f);
+  if (fclose(o) || rename(t, p)) { remove(t); return -1; }
+  mod_cfg_load(m);
+  return 0;
+}
+
+/* versions relues au plus toutes les 2 s (pas a chaque image) ; 0 force la relecture */
+static void mods_refresh(int force) {
+  if (!force && MD.seen_at && SDL_GetTicks() - MD.seen_at < 2000) return;
+  MD.seen_at = SDL_GetTicks();
+  for (int m = 0; m < NMODS; m++) {
+    mod_installed(m, MD.iv[m], sizeof MD.iv[m]);
+    MD.game[m] = mod_game(m, MD.gv[m], sizeof MD.gv[m]);
+  }
+}
+
+static void mod_actions(int m) {
+  const char *iv = MD.iv[m];
+  MD.nacts = 0;
+  MD.acts[MD.nacts++] = MA_INSTALL;
+  if (iv[0]) {
+    if (MD.game[m]) MD.acts[MD.nacts++] = MA_PLAY;
+    MD.acts[MD.nacts++] = MA_SEND;
+    MD.acts[MD.nacts++] = MA_CFG;
+    MD.acts[MD.nacts++] = MA_REMOVE;
+  }
+  if (MD.act_sel >= MD.nacts) MD.act_sel = MD.nacts - 1;
+}
+
+static const char *mod_act_label(int i) {
+  static char b[120];
+  int m = MD.sel;
+  const char *iv = MD.iv[m];
+  switch (MD.acts[i]) {
+  case MA_INSTALL:
+    if (!iv[0]) return tr("Installer");
+    if (MD.checked[m] == 2 && strcmp(iv, MD.latest[m])) { snprintf(b, sizeof b, tr("Mettre à jour (%s)"), MD.latest[m]); return b; }
+    return tr("Réinstaller");
+  case MA_PLAY: return tr("Jouer avec le patch");
+  case MA_SEND: return tr("Envoyer le patch maintenant");
+  case MA_CFG: return tr("Réglages du patch");
+  default: return tr("Désinstaller le patch");
+  }
+}
+
+static void mods_tick(void) {
+  if (SDL_AtomicGet(&MD.done)) {
+    SDL_AtomicSet(&MD.done, 0);
+    mods_refresh(1);                             /* (pas de relecture complete de la liste : 5 s figees) */
+    if (MD.job_ok) { sfx(SFX_OK); toast("Patch installé  ·  empreintes vérifiées"); }
+    else { sfx(SFX_ERROR); toast(MD.msg[0] ? MD.msg : "Installation impossible"); }
+  }
+  if (MD.play_at && SDL_GetTicks() > MD.play_at) {   /* le patch a eu le temps de demarrer : le jeu */
+    MD.play_at = 0;
+    App *g = menu_find_app(&S.menu, MODS[MD.play_mod].title_id);
+    if (g) launch(g); else toast("Jeu introuvable sur la console");
+  }
+}
+
+static const char *mods_hint(void) {
+  if (MD.view == MV_CFG) return "▲▼  Choisir      ✕  Activer / Désactiver      ○  Retour";
+  if (!MD.focus) return "▲▼  Choisir      ✕  Ouvrir      L1 R1  Sections";
+  return "▲▼  Choisir      ✕  Valider      ○  Retour      L1 R1  Sections";
+}
+
+static void mods_input(int in) {
+  int m = MD.sel;
+  if (MD.view == MV_CFG) {
+    if (in == IN_UP && MD.cfg_sel > 0) { MD.cfg_sel--; sfx(SFX_MOVE); }
+    else if (in == IN_DOWN && MD.cfg_sel < MD.ncfg - 1) { MD.cfg_sel++; sfx(SFX_MOVE); }
+    else if (in == IN_OK && MD.ncfg) {
+      if (mod_cfg_toggle(m, MD.cfg_sel)) { sfx(SFX_ERROR); toast("Écriture des réglages impossible"); }
+      else sfx(SFX_OK);
+    } else if (in == IN_BACK || in == IN_LEFT) { MD.view = MV_LIST; sfx(SFX_BACK); }
+    return;
+  }
+  if (!MD.focus) {
+    if (in == IN_UP && MD.sel > 0) { MD.sel--; sfx(SFX_MOVE); }
+    else if (in == IN_DOWN && MD.sel < NMODS - 1) { MD.sel++; sfx(SFX_MOVE); }
+    else if (in == IN_OK || in == IN_RIGHT) { MD.focus = 1; MD.act_sel = 0; mod_check(MD.sel); sfx(SFX_OK); }
+    return;
+  }
+  mod_actions(m);
+  if (in == IN_UP && MD.act_sel > 0) { MD.act_sel--; sfx(SFX_MOVE); }
+  else if (in == IN_DOWN && MD.act_sel < MD.nacts - 1) { MD.act_sel++; sfx(SFX_MOVE); }
+  else if (in == IN_BACK || in == IN_LEFT) { MD.focus = 0; sfx(SFX_BACK); }
+  else if (in == IN_OK) {
+    switch (MD.acts[MD.act_sel]) {
+    case MA_INSTALL: mod_install(m); break;
+    case MA_PLAY:
+      if (!mod_send(m)) { MD.play_mod = m; MD.play_at = SDL_GetTicks() + 3000; toast("Patch envoyé : lancement du jeu…"); }
+      break;
+    case MA_SEND: mod_send(m); break;
+    case MA_CFG:
+      mod_cfg_load(m);
+      MD.view = MV_CFG; MD.cfg_sel = MD.cfg_top = 0;
+      sfx(SFX_OK);
+      break;
+    case MA_REMOVE: mod_remove(m); MD.act_sel = 0; break;
+    }
+  }
+}
+
+static void draw_mods(void) {
+  WHERE("dessin : mods");
+  int px = CAR_X, py = 165, sw = 560, sh = 150;
+  mods_refresh(0);
+  draw_text(S.f22, "MODS", px + 4, py - 8, S.th->accent, 0, 0);
+  for (int i = 0; i < NMODS; i++) {
+    int y = py + 26 + i * (sh + 14), on = i == MD.sel, act = on && !MD.focus;
+    uint32_t ac = S.th->accent;
+    if (act) {
+      if (!S.lite) glow(px + 80, y + sh / 2, 160, ac, 70);
+      fill_round(px, y, sw, sh, 20, ac, 46);
+      fill_round(px, y + 18, 6, sh - 36, 3, ac, 255);
+    } else fill_round(px, y, sw, sh, 20, 0x05070b, on ? 200 : 165);
+    if (on && MD.focus) outline_round(px, y, sw, sh, 20, 2, ac, 160);
+    fill_round(px + 26, y + 24, 60, 60, 30, act ? ac : 0x1a2030, 255);
+    draw_text(S.f22, "MOD", px + 56, y + 42, act ? 0x05070b : ac, 1, 0);
+    draw_text(S.f30, MODS[i].name, px + 108, y + 20, 0xffffff, 0, sw - 130);
+    draw_text(S.f22, MODS[i].game, px + 110, y + 60, 0x9aa4b5, 0, sw - 130);
+    const char *iv = MD.iv[i];
+    draw_text(S.f22, iv[0] ? iv : tr("Pas installé"), px + sw - 26, y + 104, iv[0] ? ac : 0x7d8799, 2, 0);
+  }
+  /* fiche du mod */
+  int m = MD.sel;
+  int cx = px + sw + 40, cw = W - CAR_X - cx, cy = py + 26, ch = H - cy - 120;
+  fill_round(cx, cy, cw, ch, 22, 0x05070b, 185);
+  outline_round(cx, cy, cw, ch, 22, 1, 0xffffff, MD.focus ? 60 : 30);
+  int tx = cx + 50, ty = cy + 50;
+  draw_text(S.f48, MODS[m].name, tx, ty, 0xffffff, 0, cw - 100);
+  draw_text(S.f26, MODS[m].desc, tx, ty + 76, 0xd0d6e0, 0, cw - 100);
+  char line[200];
+  const char *iv = MD.iv[m], *gv = MD.gv[m];
+  int game = MD.game[m];
+  const char *lat = MD.checked[m] == 2 ? MD.latest[m] : MD.checked[m] == 1 ? "…" : MD.checked[m] == 3 ? tr("introuvable") : "—";
+  snprintf(line, sizeof line, tr("Installé : %s      Dernière version : %s"), iv[0] ? iv : tr("non"), lat);
+  draw_text(S.f26, line, tx, ty + 140, S.th->accent, 0, cw - 100);
+  if (!game) snprintf(line, sizeof line, tr("%s (%s) n'est pas installé"), MODS[m].game, MODS[m].title_id);
+  else if (gv[0] && strncmp(gv, MODS[m].game_ver, strlen(MODS[m].game_ver)))
+    snprintf(line, sizeof line, tr("⚠ Jeu en version %s : le patch est fait pour la %s"), gv, MODS[m].game_ver);
+  else snprintf(line, sizeof line, tr("Jeu installé : %s %s"), MODS[m].game, gv);
+  draw_text(S.f26, line, tx, ty + 186, game && (!gv[0] || !strncmp(gv, MODS[m].game_ver, strlen(MODS[m].game_ver))) ? 0x9aa4b5 : 0xffb84d, 0, cw - 100);
+  snprintf(line, sizeof line, tr("Source : github.com/%s"), MODS[m].repo);
+  draw_text(S.f22, line, tx, ty + 232, 0x7d8799, 0, cw - 100);
+  if (SDL_AtomicGet(&MD.busy) && MD.checked[m] == 2) draw_text(S.f26, tr("Téléchargement…"), tx, ty + 268, S.th->accent, 0, 0);
+  if (MD.focus && MD.view == MV_LIST) {          /* actions */
+    mod_actions(m);
+    int ay = ty + 320, rh = 66;
+    for (int i = 0; i < MD.nacts; i++) {
+      int y = ay + i * rh, on = i == MD.act_sel;
+      if (on) fill_round(tx - 20, y, cw - 60, rh - 10, 14, S.th->accent, 60);
+      if (on) fill_round(tx - 20, y + 14, 5, rh - 38, 2, S.th->accent, 255);
+      draw_text(S.f30, mod_act_label(i), tx + 10, y + 10, on ? 0xffffff : 0xd0d6e0, 0, cw - 140);
+    }
+  } else if (!MD.focus) {
+    draw_text(S.f26, tr("✕ pour installer le patch, le régler ou jouer avec"), tx, ty + 320, 0x9aa4b5, 0, cw - 100);
+  }
+  if (MD.view == MV_CFG) {                       /* reglages : une ligne par option */
+    int ox = cx + 30, oy = cy + 30, ow = cw - 60, oh = ch - 60, rh = 56;
+    fill_round(ox, oy, ow, oh, 20, 0x0a0d16, 250);
+    outline_round(ox, oy, ow, oh, 20, 1, S.th->accent, 120);
+    draw_text(S.f36, tr("Réglages du patch"), ox + 40, oy + 26, 0xffffff, 0, ow - 80);
+    if (!MD.ncfg) {
+      draw_text(S.f26, tr("Les réglages apparaissent après le premier envoi du patch."), ox + 40, oy + 110, 0x9aa4b5, 0, ow - 80);
+      return;
+    }
+    draw_text(S.f22, tr("Pris en compte au prochain envoi du patch"), ox + 40, oy + 80, 0x9aa4b5, 0, ow - 80);
+    int ly = oy + 130, vis = (oh - 160) / rh;
+    if (MD.cfg_sel < MD.cfg_top) MD.cfg_top = MD.cfg_sel;
+    if (MD.cfg_sel >= MD.cfg_top + vis) MD.cfg_top = MD.cfg_sel - vis + 1;
+    for (int i = MD.cfg_top; i < MD.ncfg && i < MD.cfg_top + vis; i++) {
+      int y = ly + (i - MD.cfg_top) * rh, on = i == MD.cfg_sel, v = MD.cfg_val[i] == '1';
+      if (on) fill_round(ox + 20, y, ow - 40, rh - 8, 12, S.th->accent, 60);
+      draw_text(S.f26, MD.cfg_key[i], ox + 50, y + 10, on ? 0xffffff : 0xd0d6e0, 0, ow - 300);
+      fill_round(ox + ow - 150, y + 8, 90, rh - 24, (rh - 24) / 2, v ? S.th->accent : 0x2a3040, 255);
+      draw_text(S.f22, v ? tr("Oui") : tr("Non"), ox + ow - 105, y + 12, v ? 0x05070b : 0xd0d6e0, 1, 0);
+    }
+  }
+}
+
 static void handle_inner(int in);
 
 /* Chaque appui : sortie de l'intro / de l'economiseur, puis son selon ce qui a change */
@@ -8928,6 +9400,10 @@ static void handle(int in) {
 
 static void handle_inner(int in) {
   if (boot_job && in == IN_BACK) { boot_cancel = 1; return; }   /* ○ : annule les payloads au demarrage */
+  if (S.mode == MODE_BROWSE && S.sec == SEC_MODS && in != IN_L1 && in != IN_R1 && in != IN_START) {
+    mods_input(in);                              /* patchs de jeux */
+    return;
+  }
   if (S.mode == MODE_BROWSE && S.sec == SEC_XPL && in != IN_L1 && in != IN_R1 && in != IN_START) {
     xpl_input(in);                               /* Launcher5 Xplorer */
     return;

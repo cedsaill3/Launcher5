@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.12 · [English below](#english)
+**par cedsaill** · v2.5.13 · [English below](#english)
 
 **Tu lances Launcher5, tu joues.** Tout est automatique : au premier lancement, il installe
 kstuff et ShadowMount et s'ajoute au démarrage de la console. À chaque allumage, tout est
@@ -34,7 +34,9 @@ prêt et le launcher s'ouvre sur tes jeux.
   [base Launcher5](https://github.com/cedsaill3/Launcher5-covers) (marche même quand Sony est bloqué par DNS) ;
   boîtiers PS5 / PS4 pour les autres jeux, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
   tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, zone de la jaquette transparente)
-- Sections : Jeux PS5, Jeux PS4, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Xplorer
+- Sections : Jeux PS5, Jeux PS4, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
+- **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
+  « Jouer avec le patch »
 - **Xplorer** : parcourir les stockages (interne, USB, disque étendu), copier, déplacer, supprimer
   des jeux et des fichiers entre eux, voir le contenu d'un fichier ; le système reste protégé
 - **Section Payloads** : catalogue avec mises à jour, liste « Au démarrage », payloads actifs
