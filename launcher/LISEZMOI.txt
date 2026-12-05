@@ -8,7 +8,7 @@
 INSTALLATION
   1. PS5 jailbreakée avec un chargeur ELF actif (port 9021).
   2. Envoie le fichier launcher5.elf au port 9021.
-  3. Au premier lancement, kstuff-lite et ShadowMountPlus sont
+  3. Au premier lancement, kstuff-ng et ShadowMountPlus sont
      téléchargés (empreintes vérifiées) et Launcher5 s'inscrit dans
      ps5_autoloader (ancien autoload.txt sauvegardé) : aux allumages
      suivants, tout démarre seul.
@@ -62,7 +62,7 @@ JAQUETTES
 INSTALL
   1. Jailbroken PS5 with an ELF loader running (port 9021).
   2. Send launcher5.elf to port 9021.
-  3. On first launch, kstuff-lite and ShadowMountPlus are
+  3. On first launch, kstuff-ng and ShadowMountPlus are
      downloaded (verified checksums) and Launcher5 adds itself to
      ps5_autoloader: everything starts on its own at every boot.
 

@@ -132,7 +132,7 @@ d'installation de la tuile viennent des projets de John Törnblom (GPL v3) : `la
 est distribué sous **GPL v3** (voir [launcher/COPYING](launcher/COPYING)).
 Polices DejaVu : licence libre. Les jaquettes appartiennent à leurs éditeurs.
 Les payloads ne sont pas inclus : ils sont téléchargés depuis leurs sources
-([kstuff-lite](https://github.com/EchoStretch/kstuff-lite), [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus),
+([kstuff-ng](https://github.com/EchoStretch/kstuff-ng), [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus),
 [ps5-payloads-mirror](https://github.com/itsPLK/ps5-payloads-mirror))
 et restent la propriété de leurs auteurs.
 

@@ -4503,7 +4503,7 @@ static void draw_help(void) {
   }
   static const char *const STEP[][2] = {
     { "Ajouter des payloads", "OPTIONS › Catalogue de payloads, ou copie tes .elf dans /data/payloads (FTP, Forge5). Une image du même nom devient son icône." },
-    { "Les lancer à chaque allumage", "Déjà en place : kstuff-lite et ShadowMountPlus. Pour en ajouter : △ sur un payload › Envoyer au démarrage." },
+    { "Les lancer à chaque allumage", "Déjà en place : kstuff-ng et ShadowMountPlus. Pour en ajouter : △ sur un payload › Envoyer au démarrage." },
     { "Démarrer avec le jailbreak", "Paramètres › Démarrage de Launcher5 › Autoloader ou Plugin OnionHEN. Envoi une fois par allumage, avant le launcher." },
     { "Payloads noyau  ⚠", "kstuff, etaHEN… : seulement au démarrage. Les envoyer depuis le launcher fait planter la console." },
     { "Les autres payloads", "✕ pour les envoyer quand tu veux (FTP, outils…). « ● ACTIF » quand le service tourne." },
@@ -6594,7 +6594,7 @@ static int pcat_job_thread(void *u) {
 
 /* ------------------------------------------------------------------ */
 /* Premier lancement : console prete a jouer. Le bootstrap lance cette  */
-/* partie sans ecran (« --prepare »), avant l'interface : kstuff-lite  */
+/* partie sans ecran (« --prepare »), avant l'interface : kstuff-ng    */
 /* et ShadowMountPlus sont telecharges (empreintes verifiees) et        */
 /* ajoutes a la liste « Au demarrage ». Le bootstrap les envoie ensuite */
 /* lui-meme, sans interface ouverte.                                    */
@@ -6690,14 +6690,25 @@ static void starter_status(const char *s) {
   if (f) { fprintf(f, "%s\n", s); fclose(f); rename(t, p); }
 }
 
+/* marque « deja prepare » : 2 depuis kstuff-ng (une marque plus ancienne refait la preparation) */
+#define STARTER_MARK_VER 2
+static int starter_mark_ok(const char *p) {
+  FILE *f = fopen(p, "r");
+  char s[16] = "";
+  if (!f) return 0;
+  if (!fgets(s, sizeof s, f)) s[0] = 0;
+  fclose(f);
+  return atoi(s) >= STARTER_MARK_VER;
+}
+
 static int starter_prepare(void) {
   char dir[PATH_LEN], mark[PATH_LEN];
   snprintf(dir, sizeof dir, "%s/cache", plat_data_dir());
   mkdir(plat_data_dir(), 0755);
   mkdir(dir, 0755);
   snprintf(mark, sizeof mark, "%s/starter_done", dir);
-  if (!access(mark, F_OK)) { starter_status("done"); return 0; }
-  plat_log("premier lancement : preparation de kstuff-lite et ShadowMountPlus");
+  if (starter_mark_ok(mark)) { starter_status("done"); return 0; }
+  plat_log("premier lancement : preparation de kstuff-ng et ShadowMountPlus");
 
   PCat want[ST_N];
   int have[ST_N] = { 0 }, got[ST_N] = { 0 };
@@ -6719,10 +6730,18 @@ static int starter_prepare(void) {
     cnt = pcat_parse(j, &it);
     json_decref(j);
   }
-  static const char *const CAT_NAMES[2] = { "kstuff-lite", "ShadowMountPlus" };
+  /* kstuff-ng par defaut ; kstuff-lite seulement s'il manque au catalogue */
+  const char *CAT_NAMES[2] = { "kstuff-ng", "ShadowMountPlus" };
+  static const char *const KS_ALT = "kstuff-lite";
   for (int k = 0; k < 2; k++)
     for (int i = 0; i < cnt; i++)
       if (!strcasecmp(it[i].name, CAT_NAMES[k])) { want[k] = it[i]; want[k].tex = NULL; have[k] = 1; break; }
+  if (!have[ST_KSTUFF])
+    for (int i = 0; i < cnt; i++)
+      if (!strcasecmp(it[i].name, KS_ALT)) {
+        want[ST_KSTUFF] = it[i]; want[ST_KSTUFF].tex = NULL; have[ST_KSTUFF] = 1; CAT_NAMES[ST_KSTUFF] = KS_ALT;
+        break;
+      }
   /* sans chargeur ELF (port 9021), rien ne peut partir au demarrage : on en installe un */
   char ldr[PATH_LEN];
   if (find_elfldr(ldr, sizeof ldr))
@@ -6744,9 +6763,9 @@ static int starter_prepare(void) {
     if (!got[k]) plat_log("premier lancement : %s non installe (%s)", want[k].name, msg);
   }
   /* sans Internet : les copies deja sur la console */
-  static const char *const PREFIX[2] = { "kstuff", "shadowmount" };
-  for (int k = 0; k < ST_N; k++)
-    if (!got[k] && !starter_local(CAT_NAMES[k], PREFIX[k], &want[k])) got[k] = 1;
+  if (!got[ST_KSTUFF] && !starter_local("kstuff-ng", "kstuff-ng", &want[ST_KSTUFF])) got[ST_KSTUFF] = 1;
+  if (!got[ST_KSTUFF] && !starter_local(KS_ALT, "kstuff", &want[ST_KSTUFF])) got[ST_KSTUFF] = 1;
+  if (!got[ST_SHADOW] && !starter_local(CAT_NAMES[ST_SHADOW], "shadowmount", &want[ST_SHADOW])) got[ST_SHADOW] = 1;
 
   /* liste « Au demarrage » : kstuff en premier, puis la liste actuelle, puis les monteurs */
   char lp[PATH_LEN], tp[PATH_LEN + 8];
@@ -6754,9 +6773,16 @@ static int starter_prepare(void) {
   json_t *old = json_load_file(lp, 0, NULL);
   json_t *on = json_object_get(old, "names"), *op = json_object_get(old, "paths");
   json_t *names = json_array(), *paths = json_array();
+  /* kstuff-lite mis par une version precedente : remplace par kstuff-ng (un seul kstuff) */
+  int swap_lite = got[ST_KSTUFF] && !strcasecmp(want[ST_KSTUFF].name, "kstuff-ng");
   int any_kstuff = 0;
   size_t i; json_t *v;
-  json_array_foreach(on, i, v) if (json_string_value(v) && name_has(json_string_value(v), "kstuff")) any_kstuff = 1;
+  json_array_foreach(on, i, v) {
+    const char *s = json_string_value(v);
+    if (!s || !name_has(s, "kstuff")) continue;
+    if (swap_lite && !strcasecmp(s, KS_ALT)) continue;
+    any_kstuff = 1;
+  }
   char path[PATH_LEN + 120];
   int added = 0;
   if (got[ST_KSTUFF] && !any_kstuff) {
@@ -6765,8 +6791,13 @@ static int starter_prepare(void) {
     json_array_append_new(paths, json_string(path));
     added++;
   }
-  if (json_is_array(on)) json_array_extend(names, on);
-  if (json_is_array(op)) json_array_extend(paths, op);
+  json_array_foreach(on, i, v) {
+    const char *s = json_string_value(v);
+    if (swap_lite && s && !strcasecmp(s, KS_ALT)) { plat_log("demarrage : kstuff-lite remplace par kstuff-ng"); continue; }
+    json_array_append(names, v);
+    json_t *pv = json_array_get(op, i);
+    if (pv) json_array_append(paths, pv);
+  }
   for (int k = ST_SHADOW; k < ST_N; k++) {
     if (!got[k]) continue;
     int present = 0;
@@ -6790,7 +6821,7 @@ static int starter_prepare(void) {
   FILE *tf = fopen(tp2, "r");
   if (tf) { if (fscanf(tf, "%d", &tries) != 1) tries = 0; fclose(tf); }
   if ((got[0] || got[1]) && (tf = fopen(tp2, "w"))) { fprintf(tf, "%d\n", ++tries); fclose(tf); }   /* sans reseau : on ne compte pas */
-  if (all || tries >= 3) { FILE *m = fopen(mark, "w"); if (m) { fputs("1\n", m); fclose(m); } }
+  if (all || tries >= 3) { FILE *m = fopen(mark, "w"); if (m) { fprintf(m, "%d\n", STARTER_MARK_VER); fclose(m); } }
   plat_log("premier lancement : %d/2 payloads prets, %d ajoute(s) a la liste au demarrage",
            got[0] + got[1], added);
   starter_status(all ? "ok" : (got[0] || got[1]) ? "partial" : "fail");

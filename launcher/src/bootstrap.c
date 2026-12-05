@@ -1154,7 +1154,7 @@ static int boot_list(int first) {
   return sent;
 }
 
-/* Premier lancement : l'interface, lancee sans ecran (« --prepare »), telecharge kstuff-lite,
+/* Premier lancement : l'interface, lancee sans ecran (« --prepare »), telecharge kstuff-ng,
    ShadowMountPlus et prepare la liste « Au demarrage ». 1 : liste prete. */
 #define STARTER_DONE DATA_DIR "/cache/starter_done"
 #define STARTER_STATUS DATA_DIR "/cache/starter_status"
@@ -1178,8 +1178,9 @@ static void write_word(const char *path, const char *w) {
 
 static int starter_setup(char *status, size_t sn) {
   struct stat st;
+  char w[16];
   status[0] = 0;
-  if (!stat(STARTER_DONE, &st)) return 0;
+  if (!read_word(STARTER_DONE, w, sizeof w) && atoi(w) >= 2) return 0;   /* 2 : kstuff-ng en place */
   notify("Launcher5 : préparation de la console (kstuff, ShadowMount)…");
   remove(STARTER_STATUS);
   pid_t p = spawn_elf(UI_PATH, "--prepare");
@@ -1662,8 +1663,20 @@ int main(int argc, char **argv) {
              nous-memes son inscription, la tuile disparait au prochain redemarrage */
           logf("desinstallation : inscription retiree des bases (%d lignes)", forget_app(RELAY_ID));
           if (!strcmp(value, "tout")) {
-            logf("desinstallation : dossier " DATA_DIR " efface");
-            xp_delete(DATA_DIR);
+            /* tout ce qui vient du launcher, mais jamais les fichiers de l'utilisateur
+               rangés à part (sauvegardes, captures) */
+            DIR *dd = opendir(DATA_DIR);
+            struct dirent *de;
+            while (dd && (de = readdir(dd))) {
+              if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..") ||
+                  !strcmp(de->d_name, "sauvegardes") || !strcmp(de->d_name, "captures")) continue;
+              char c[512];
+              snprintf(c, sizeof c, DATA_DIR "/%s", de->d_name);
+              xp_delete(c);
+            }
+            if (dd) closedir(dd);
+            rmdir(DATA_DIR);                     /* seulement s'il ne reste rien */
+            logf("desinstallation : dossier " DATA_DIR " vide (sauvegardes et captures gardees)");
           }
           notify("Launcher5 désinstallé : redémarre la console pour retirer la tuile");
           goto fin;
