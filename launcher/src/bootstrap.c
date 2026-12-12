@@ -86,7 +86,11 @@ INCBIN(music1, "assets/musique/phonk-menu.mp3")
 #define GPU_ID        "LNCH00005"
 #define GPU_BUILD     "build/gpu"
 #define OLD_GPU_ID    "LNCH00006"
-#define GPU_DIR       "/system_ex/app/" GPU_ID
+/* fichiers ranges dans /data/homebrew (effaces par une reinitialisation) ; /system_ex/app ne
+   recoit qu'un dossier vide, sur lequel ils sont montes a chaque demarrage du launcher */
+#define HB_DIR        "/data/homebrew"
+#define GPU_DIR       HB_DIR "/Launcher5"
+#define GPU_MNT       "/system_ex/app/" GPU_ID
 #define GPU_OK        DATA_DIR "/cache/gpu_ok"       /* ecrit par l'interface GPU apres ses premieres images */
 #define GPU_FAILED    DATA_DIR "/cache/gpu_failed"   /* version ou l'interface GPU n'a pas demarre */
 INCBIN(gpu_eboot, GPU_BUILD "/eboot.bin")
@@ -443,14 +447,45 @@ static void remove_old_gpu_tile(void) {
 static int gpu_installed;
 #define GPU_ICON fake_icon
 #define GPU_ICON_END fake_icon_end
+static int gpu_mounted(void) {
+  struct statfs sf;
+  return !statfs(GPU_MNT, &sf) && !strcmp(sf.f_fstypename, "nullfs");
+}
+
+/* point de montage vide dans /system_ex : les anciennes versions y copiaient l'appli, retiree ici */
+static int gpu_mountpoint(void) {
+  struct stat st;
+  if (gpu_mounted()) return 0;
+  int old = !stat(GPU_MNT "/eboot.bin", &st) || !stat(GPU_MNT "/sce_sys", &st);
+  if (!old && !stat(GPU_MNT, &st)) return 0;
+  if (remount_system_ex_rw()) { logf("interface GPU : /system_ex inaccessible (%d)", errno); return -1; }
+  if (old) {                                     /* refaite au prochain demarrage si /system_ex reste en lecture seule */
+    xp_delete(GPU_MNT);
+    if (stat(GPU_MNT "/eboot.bin", &st)) logf("interface GPU : ancienne copie retiree de /system_ex");
+    else logf("interface GPU : ancienne copie non retiree (%d), nouvel essai au prochain demarrage", errno);
+  }
+  if (mkdir(GPU_MNT, 0755) && errno != EEXIST) { logf("interface GPU : point de montage impossible (%d)", errno); return -1; }
+  return 0;
+}
+
+static int gpu_mount(void) {
+  if (gpu_mounted()) return 0;
+#define IOV(s) { (void *)(s), (s) ? strlen(s) + 1 : 0 }
+  struct iovec iov[] = { IOV("fstype"), IOV("nullfs"), IOV("from"), IOV(GPU_DIR), IOV("fspath"), IOV(GPU_MNT) };
+#undef IOV
+  int e = nmount(iov, sizeof iov / sizeof iov[0], 0);
+  logf("interface GPU : %s monte sur %s (%d)", GPU_DIR, GPU_MNT, e ? errno : 0);
+  return e;
+}
+
 static int install_gpu_app(void) {
   remove_old_gpu_tile();
+  mkdir(HB_DIR, 0755);
   if (mkdir(GPU_DIR, 0755) && errno != EEXIST) {
-    if (remount_system_ex_rw() || (mkdir(GPU_DIR, 0755) && errno != EEXIST)) {
-      logf("interface GPU : /system_ex inaccessible (%d)", errno);
-      return -1;
-    }
+    logf("interface GPU : %s impossible (%d)", GPU_DIR, errno);
+    return -1;
   }
+  if (gpu_mountpoint() || gpu_mount()) return -1;
   /* empreinte de la version installee : on ne relit pas les 35 Mo a chaque ouverture */
   char stamp[96], cur[96] = "";
   snprintf(stamp, sizeof stamp, "%s %zu %zu %s %s", L5_VERSION, (size_t)(gpu_eboot_end - gpu_eboot),
@@ -1656,8 +1691,12 @@ int main(int argc, char **argv) {
           xp_delete("/user/app/" RELAY_ID);
           xp_delete("/user/appmeta/" RELAY_ID);
 #ifdef L5_HAVE_GPU
-          remount_system_ex_rw();
-          xp_delete(GPU_DIR);
+          if (gpu_mounted()) logf("desinstallation : demontage (%d)", unmount(GPU_MNT, MNT_FORCE) ? errno : 0);
+          if (!gpu_mounted()) {
+            remount_system_ex_rw();
+            xp_delete(GPU_MNT);
+            xp_delete(GPU_DIR);
+          }
 #endif
           /* le systeme repond OK sans retirer une appli installee par dossier : on efface
              nous-memes son inscription, la tuile disparait au prochain redemarrage */

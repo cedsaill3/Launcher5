@@ -5,14 +5,14 @@
     {
       "name": "Launcher5",
       "filename": "launcher5.elf",
-      "url": "https://github.com/cedsaill3/Launcher5/releases/download/v2.5.14/launcher5.elf",
+      "url": "https://github.com/cedsaill3/Launcher5/releases/download/v2.5.15/launcher5.elf",
       "source": "https://github.com/cedsaill3/Launcher5/releases",
-      "source_direct": "https://github.com/cedsaill3/Launcher5/releases/download/v2.5.14/launcher5.elf",
+      "source_direct": "https://github.com/cedsaill3/Launcher5/releases/download/v2.5.15/launcher5.elf",
       "description": "Game launcher for PS5: Cover Flow, themes, payload catalog, file explorer, auto start",
-      "last_update": "2026-12-05",
-      "version": "v2.5.14",
+      "last_update": "2026-12-12",
+      "version": "v2.5.15",
       "category": "Utilities & Tools",
-      "checksum": "691aa0b273cd070a46168a3f6c0c5a1198466d2c669ee647a5a8c75fe468733f",
+      "checksum": "c37793937357139b3f2253198fe6ec861ff4d25025062a834141792bfc6727a2",
       "icon_key": "997bae45b0c4d34857b430c0830914f40f6bae7f58d58662eb2393a4d6b0f023"
     }
   ]
