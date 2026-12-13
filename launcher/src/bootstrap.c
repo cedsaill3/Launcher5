@@ -44,6 +44,7 @@
 #include "../gpl/elfldr.h"
 #include "i18n.h"
 #include "version.h"
+#include "sauve.h"
 
 #define DATA_DIR      "/data/launcher5"
 #define UI_PATH       DATA_DIR "/launcher5-ui.elf"
@@ -75,6 +76,7 @@ INCBIN(wall5, "assets/fonds/launcher5-05.jpg")
 INCBIN(wall6, "assets/fonds/launcher5-06.jpg")
 INCBIN(wall7, "assets/fonds/launcher5-07.jpg")
 INCBIN(wall8, "assets/fonds/launcher5-crane.jpg")
+INCBIN(wall9, "assets/fonds/launcher5.jpg")          /* fond de base */
 /* images de boitiers PS5 / PS4 (style « Images ») */
 INCBIN(case_ps5, "assets/boitiers/ps5.png")
 INCBIN(case_ps4, "assets/boitiers/ps4.png")
@@ -164,7 +166,8 @@ static void install_wallpapers(void) {
   { "launcher5-05.jpg", wall5, wall5_end },
   { "launcher5-06.jpg", wall6, wall6_end },
   { "launcher5-07.jpg", wall7, wall7_end },
-  { "launcher5-crane.jpg", wall8, wall8_end }
+  { "launcher5-crane.jpg", wall8, wall8_end },
+  { "launcher5.jpg", wall9, wall9_end }
   };
   char path[256];
   struct stat st;
@@ -1486,6 +1489,35 @@ static int xp_delete(const char *p) {
 
 
 
+/* sauvegarde des reglages sur un disque USB (Parametres) : un disque branche, jamais un autre dossier */
+static void sv_prog(long long done, long long total, int files, const char *file) {
+  XP.done = done; XP.total = total; XP.files = files;
+  snprintf(XP.file, sizeof XP.file, "%s", file);
+  if (time(NULL) != xp_last || !done) { xp_last = time(NULL); xp_write("encours"); }
+}
+static void sv_run(int restore, const char *disk) {
+  memset(&XP, 0, sizeof XP);
+  XP.t0 = time(NULL);
+  const char *err = "";
+  char st[200];
+  int skipped = 0;
+  struct stat a, b;
+  if (strlen(disk) != 9 || (strncmp(disk, "/mnt/usb", 8) && strncmp(disk, "/mnt/ext", 8)) || disk[8] < '0' || disk[8] > '9' ||
+      stat(disk, &a) || stat("/mnt", &b) || a.st_dev == b.st_dev) {
+    xp_write("erreur:disque introuvable");
+    logf("sauvegarde : %s refuse", disk);
+    return;
+  }
+  logf("sauvegarde : %s %s", restore ? "restauration depuis" : "vers", disk);
+  xp_write("encours");
+  int rc = restore ? sauve_restore(DATA_DIR, disk, sv_prog, &err)
+                   : sauve_backup(DATA_DIR, disk, L5_VERSION, sv_prog, &skipped, &err);
+  if (rc) snprintf(st, sizeof st, "erreur:%s", err);
+  else snprintf(st, sizeof st, "fini:%d", skipped);
+  xp_write(st);
+  logf("sauvegarde : %s (%d fichiers, %lld octets, %ld s)", st, XP.files, XP.total, (long)(time(NULL) - XP.t0));
+}
+
 static void xp_run(const char *op, const char *src, const char *dst_dir) {
   memset(&XP, 0, sizeof XP);
   XP.t0 = time(NULL);
@@ -1580,7 +1612,8 @@ static void *xp_thread(void *u) {
     fclose(f);
     remove(XJOB);
     op[strcspn(op, "\r\n")] = 0; src[strcspn(src, "\r\n")] = 0; dst[strcspn(dst, "\r\n")] = 0;
-    xp_run(op, src, dst);
+    if (!strcmp(op, "sauver") || !strcmp(op, "restaurer")) sv_run(op[0] == 'r', src);
+    else xp_run(op, src, dst);
   }
   return NULL;
 }

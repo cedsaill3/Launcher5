@@ -22,7 +22,7 @@
 
 static const Theme BUILTIN[] = {
   { .name = "Launcher5", .accent = 0xff4d1a, .accent2 = 0x00a33a, .top = 0x100503, .bottom = 0x2e0b05, .bg_mode = BG_IMAGE,
-    .wallpaper = "launcher5-crane.jpg", .art = 60, .glow = 100, .particles = PART_NONE, .pstyle = PSTYLE_SPARKS, .fall = 0,
+    .wallpaper = "launcher5.jpg", .art = 60, .glow = 100, .particles = PART_NONE, .pstyle = PSTYLE_SPARKS, .fall = 0,
     .corners = CORNER_SOFT, .clock = CLOCK_24, .volume = 60, .fx = FX_WARP, .auto_color = 1, .sfx = 50, .case_style = CASE_PHOTO,
     .music = "phonk-menu.mp3" },
   /* facon loader GX : noir et anthracite, bleu ciel, boitiers blancs */

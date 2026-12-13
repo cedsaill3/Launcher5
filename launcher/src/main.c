@@ -31,6 +31,7 @@ __attribute__((noreturn)) void l5_app_exit(int status);
 #include "i18n.h"
 #include "version.h"
 #include "sha256.h"
+#include "sauve.h"
 
 #ifdef HAVE_MIXER
 #include <SDL2/SDL_mixer.h>
@@ -170,7 +171,7 @@ static int sec_match(int sec, const App *a) {
 /* ------------------------------------------------------------------ */
 /* Etat                                                                */
 /* ------------------------------------------------------------------ */
-enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY, MODE_UPDATE };
+enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY, MODE_UPDATE, MODE_SAUVE };
 /* lignes de l'editeur de theme */
 enum { R_PRESET, R_LAYOUT, R_AUTO, R_ACCENT, R_ACCENT2, R_TOP, R_BOTTOM, R_BG, R_WALL, R_BGANIM, R_ART, R_FX, R_FXSPEED, R_GLOW, R_PART, R_PSTYLE,
        R_FALL, R_CASE, R_CORNERS, R_CLOCK, R_SFX, R_MUSIC, R_VOLUME, R_SAVE, R_DELETE, R_COUNT };
@@ -180,7 +181,7 @@ enum {
   ACT_CATEGORY, ACT_CAT0, ACT_CAT_LAST = ACT_CAT0 + CAT_MAX - 1,   /* changer de categorie : ACT_CAT0 + CAT_... */
   ACT_NEWCAT, ACT_NEWCAT_FOR, ACT_RENCAT, ACT_DELCAT,                 /* categories de l'utilisateur */
   ACT_VIEW, ACT_FAV, ACT_UNFAV, ACT_INFO, ACT_SEARCH, ACT_CATALOG, ACT_BOOT,
-  ACT_START_MANUAL, ACT_START_PLUGIN, ACT_START_AUTOLOAD, ACT_FIRST_YES, ACT_FIRST_NO, ACT_RELINK_YES, ACT_RELINK_NO, ACT_UNINST_KEEP, ACT_UNINST_ALL, ACT_K_BOOT, ACT_K_SEND, ACT_HELP_PAY,
+  ACT_START_MANUAL, ACT_START_PLUGIN, ACT_START_AUTOLOAD, ACT_FIRST_YES, ACT_FIRST_NO, ACT_RELINK_YES, ACT_RELINK_NO, ACT_UNINST_KEEP, ACT_UNINST_ALL, ACT_BK_NO, ACT_BK_GO, ACT_BK_GO3 = ACT_BK_GO + 3, ACT_K_BOOT, ACT_K_SEND, ACT_HELP_PAY,
   /* menu rapide (touche OPTIONS) */
   ACT_Q_RESTART, ACT_Q_CACHE, ACT_Q_QUIT, ACT_Q_STOP, ACT_STOP_YES, ACT_STOP_NO, ACT_Q_RESUME, ACT_Q_CATALOG, ACT_Q_GALLERY,
 };
@@ -772,7 +773,9 @@ static void toast(const char *msg) {
   snprintf(S.toast, sizeof S.toast, "%s", msg);
   S.toast_until = SDL_GetTicks() + 3000;
 }
+static int sauve_lock;                           /* restauration : plus rien n'est enregistre par-dessus */
 static void save(void) {
+  if (sauve_lock) return;
   if (menu_save(&S.menu, S.menu_path)) toast("⚠ Impossible d'enregistrer le menu");
   S.menu_sig = file_sig(S.menu_path);
 }
@@ -3303,6 +3306,11 @@ static void open_start_menu(void);
 static void first_run_autoload(void);
 static void start_mode_set(int m);
 static void uninstall(int all);
+static void sauve_open(int restore);
+static void sauve_pick(int i);
+static void draw_sauve(void);
+static void sauve_poll(void);
+static void sauve_input(int in);
 static void autoload_mark(int on);
 static void autoload_lost_check(void);
 static void open_catalog(void);
@@ -4254,6 +4262,7 @@ overlays:
   if (S.mode == MODE_INFO) draw_info();
   if (S.mode == MODE_HELP) draw_help();
   if (S.mode == MODE_UPDATE) draw_update();
+  if (S.mode == MODE_SAUVE) draw_sauve();
   if (S.mode == MODE_CATALOG) draw_catalog();
   if (S.mode == MODE_GALLERY) draw_gallery();
   if (S.mode == MODE_THEME) draw_theme_editor();
@@ -5253,6 +5262,8 @@ static void do_action(int act) {
   case ACT_START_MANUAL: case ACT_START_PLUGIN: case ACT_START_AUTOLOAD: start_mode_set(act - ACT_START_MANUAL); break;
   case ACT_FIRST_YES: start_mode_set(2 /* autoloader */); break;
   case ACT_RELINK_YES: start_mode_set(2 /* autoloader */); break;
+  case ACT_BK_NO: break;
+  case ACT_BK_GO: case ACT_BK_GO + 1: case ACT_BK_GO + 2: case ACT_BK_GO3: sauve_pick(act - ACT_BK_GO); break;
   case ACT_UNINST_KEEP: case ACT_UNINST_ALL: uninstall(act == ACT_UNINST_ALL); break;
   case ACT_STOP_NO: break;
   case ACT_STOP_YES:                             /* arret complet : interface et tache de fond (la tuile peut etre supprimee) */
@@ -7714,6 +7725,7 @@ static void up_window(void) {                    /* a chaque image : ouverture e
     S.mode = MODE_UPDATE;
     plat_log("mise a jour : fenetre affichee pour la version %s", UP.ver);
   }
+  sauve_poll();
   if (S.mode == MODE_UPDATE && up_auto && SDL_GetTicks() - up_open_t >= UP_WAIT * 1000) up_go();
 }
 
@@ -7752,7 +7764,7 @@ static void up_poll(void) {
 /* Menu Parametres : une vraie liste de reglages + une carte d'infos    */
 /* ------------------------------------------------------------------ */
 enum { SR_STATUS, SR_THEME, SR_GALLERY, SR_VIEW, SR_SCROLL, SR_LOOP, SR_COVERS, SR_ONLINE, SR_SAVER, SR_SFX, SR_SFXPACK, SR_BOOT, SR_RETURN, SR_FOLDERS, SR_HIDDEN, SR_HIDEIP,
-       SR_AUTOSTART, SR_AUTOUPD, SR_UPDATE, SR_CONTROLS, SR_QUIT, SR_UNINSTALL, SR_COUNT };
+       SR_AUTOSTART, SR_AUTOUPD, SR_UPDATE, SR_CONTROLS, SR_QUIT, SR_UNINSTALL, SR_BACKUP, SR_RESTORE, SR_COUNT };
 static int autostart_state(void);
 static int as_cached;
 static int autostart_enable(char *msg, size_t mn);
@@ -7774,8 +7786,8 @@ static const SetCat SCAT[] = {
     { { "À l'allumage de la console", SR_AUTOSTART }, { "À la fermeture d'un jeu", SR_RETURN } } },
   { "↻", "Mises à jour", "Automatiques, ou vérifier maintenant", 2,
     { { NULL, SR_AUTOUPD }, { NULL, SR_UPDATE } } },
-  { "✚", "Console et aide", "État, manette, adresse IP, désinstallation", 4,
-    { { "Console", SR_STATUS }, { NULL, SR_HIDEIP }, { "Aide", SR_CONTROLS }, { "Désinstallation", SR_UNINSTALL } } },
+  { "✚", "Console et aide", "État, sauvegarde sur USB, manette, désinstallation", 6,
+    { { "Console", SR_STATUS }, { NULL, SR_HIDEIP }, { "Sauvegarde", SR_BACKUP }, { NULL, SR_RESTORE }, { "Aide", SR_CONTROLS }, { "Désinstallation", SR_UNINSTALL } } },
 };
 #define NSCAT (int)(sizeof SCAT / sizeof SCAT[0])
 static int set_row = SR_COUNT, set_cat = -1, set_home, set_pos;   /* categorie ouverte, ligne de l'accueil, ligne dans la categorie */
@@ -7884,6 +7896,9 @@ static void settings_change(int d, int activate) {
     break;
   case SR_QUIT:
     if (activate) { App *a = menu_find_app(&S.menu, "sys:home"); if (a) launch(a); }
+    break;
+  case SR_BACKUP: case SR_RESTORE:
+    if (activate) sauve_open(set_row == SR_RESTORE);
     break;
   case SR_UNINSTALL:
     if (activate) {
@@ -8698,11 +8713,12 @@ static const char *settings_hint(void) {
 }
 
 static void draw_settings(void) {
-  static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖" };
+  static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖", "⬆", "⬇" };
   static const char *LABEL[SR_COUNT] = {
     "État de la console", "Thème", "Galerie de thèmes", "Affichage des jeux", "Défilement des jaquettes", "Cover Flow infini", "Jaquettes", "Jaquettes officielles", "Économiseur d'écran", "Sons d'interface", "Style des sons", "Son de démarrage",
     "Retour automatique", "Section Mes dossiers", "Éléments masqués", "Masquer l'IP", "Mode de démarrage", "Mises à jour automatiques", "Mettre à jour",
     "Commandes de la manette", "Quitter vers l'accueil PS5", "Désinstaller Launcher5",
+    "Sauvegarder sur USB", "Restaurer depuis l'USB",
   };
   static const char *HELP[SR_COUNT] = {
     "✕ vérifie kstuff, ShadowMount, le démarrage  ·  et répare tout",
@@ -8727,6 +8743,8 @@ static void draw_settings(void) {
     "✕ affiche la manette et les raccourcis du launcher",
     "Ferme le launcher et revient à l'accueil de la PS5",
     "Retire la tuile et le démarrage automatique  ·  remet ton autoload.txt",
+    "Réglages, favoris, temps de jeu, thèmes, images",
+    "Remet une sauvegarde faite avec Launcher5",
   };
   int home = set_cat < 0, count = home ? NSCAT + 1 : SCAT[set_cat].n;
   int px = CAR_X, py = 165, pw = 1010, rh = home ? 96 : 90, y = py + 26 - rh;
@@ -9589,35 +9607,226 @@ static void draw_xplorer(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Sauvegarde sur USB : le travail est fait par le bootstrap (fichier   */
+/* xjob, comme l'Xplorer) ; ici le choix du disque et la progression.   */
+/* ------------------------------------------------------------------ */
+static struct {
+  int restore, confirmed, n, sel, end;           /* end : 1 termine, 2 echec */
+  struct { char path[64], label[160]; } d[4];
+  long long done, total;
+  char msg[200];
+  Uint32 t0, poll_t, end_t;
+} BK;
+
+#ifndef __PS5__                                  /* version de test : pas de bootstrap, un fil fait le travail */
+static void bk_prog(long long done, long long total, int files, const char *file) {
+  char p[PATH_LEN], t[PATH_LEN];
+  data_path(p, sizeof p, "cache/xprog"); data_path(t, sizeof t, "cache/xprog.tmp");
+  FILE *f = fopen(t, "w");
+  if (!f) return;
+  fprintf(f, "encours\n%lld\n%lld\n0\n%d\n%s\n", done, total, files, file);
+  fclose(f);
+  rename(t, p);
+  if (getenv("L5_SAUVE_LENT")) SDL_Delay(400);
+}
+static int bk_thread(void *u) {
+  (void)u;
+  char disk[300], p[PATH_LEN];
+  const char *err = "";
+  int skipped = 0;
+  xpl_full(disk, sizeof disk, BK.d[BK.sel].path);
+  int rc = BK.restore ? sauve_restore(plat_data_dir(), disk, bk_prog, &err)
+                      : sauve_backup(plat_data_dir(), disk, L5_VERSION, bk_prog, &skipped, &err);
+  data_path(p, sizeof p, "cache/xprog");
+  FILE *f = fopen(p, "w");
+  if (f) { if (rc) fprintf(f, "erreur:%s\n", err); else fprintf(f, "fini:%d\n", skipped); fclose(f); }
+  return 0;
+}
+#endif
+
+static int bk_disk(const char *p) {              /* disque branche */
+#ifdef __PS5__
+  return xpl_is_mounted(p);
+#else
+  char f[300]; struct stat st;
+  xpl_full(f, sizeof f, p);
+  return !stat(f, &st) && S_ISDIR(st.st_mode);
+#endif
+}
+
+static void sauve_open(int restore) {            /* liste des disques branches */
+  if (XS.view == XV_PROGRESS && !XS.pend) { sfx(SFX_ERROR); toast("Une opération de l'Xplorer est en cours"); return; }
+  BK.restore = restore; BK.confirmed = 0; BK.n = 0;
+  int disks = 0;
+  for (int k = 0; k < 2; k++)
+    for (int i = 0; i < 8 && BK.n < 4; i++) {
+      char p[64], f[300], nm[64];
+      snprintf(p, sizeof p, k ? "/mnt/ext%d" : "/mnt/usb%d", i);
+      if (!bk_disk(p)) continue;
+      disks++;
+      xpl_full(f, sizeof f, p);
+      if (k) snprintf(nm, sizeof nm, tr("Stockage étendu %d"), i);
+      else snprintf(nm, sizeof nm, tr("Disque USB %d"), i + 1);
+      long long when = 0;
+      char ver[24] = "";
+      int has = !sauve_info(f, &when, ver, sizeof ver);
+      if (restore && !has) continue;
+      if (has) {
+        time_t t = (time_t)when;
+        char dt[24] = "", tail[80];
+        struct tm *tm = localtime(&t);
+        if (tm) strftime(dt, sizeof dt, "%d/%m/%Y  %H:%M", tm);
+        snprintf(tail, sizeof tail, tr(restore ? "sauvegarde du %s" : "remplace celle du %s"), dt);
+        snprintf(BK.d[BK.n].label, sizeof BK.d[0].label, "%s  ·  %s", nm, tail);
+      } else snprintf(BK.d[BK.n].label, sizeof BK.d[0].label, "%s", nm);
+      snprintf(BK.d[BK.n++].path, sizeof BK.d[0].path, "%s", p);
+    }
+  if (!BK.n) {
+    sfx(SFX_ERROR);
+    toast(disks ? "Aucune sauvegarde de Launcher5 sur ce disque" : "Branche une clé ou un disque USB (exFAT ou FAT32)");
+    return;
+  }
+  S.nchoices = 0; S.csel = 0; S.quick = 0;
+  snprintf(S.ctx_title, sizeof S.ctx_title, "%s", tr(restore ? "Restaurer depuis quel disque ?" : "Sauvegarder sur quel disque ?"));
+  for (int i = 0; i < BK.n; i++) add_choice(BK.d[i].label, ACT_BK_GO + i);
+  S.mode = MODE_CONTEXT;
+  sfx(SFX_OK);
+}
+
+static void sauve_pick(int i) {
+  if (i < 0 || i >= BK.n) return;
+  if (BK.restore && !BK.confirmed) {             /* les reglages actuels vont etre remplaces : on confirme */
+    BK.confirmed = 1;
+    S.nchoices = 0; S.csel = 0; S.quick = 0;
+    snprintf(S.ctx_title, sizeof S.ctx_title, "%s", tr("Remplacer tes réglages actuels par la sauvegarde ?"));
+    add_choice("Non, garder mes réglages", ACT_BK_NO);
+    add_choice("Oui, restaurer", ACT_BK_GO + i);
+    S.mode = MODE_CONTEXT;
+    return;
+  }
+  char pp[PATH_LEN];
+  save();                                        /* la sauvegarde contient l'etat du moment */
+  data_path(pp, sizeof pp, "cache/xprog");
+  remove(pp);
+  BK.sel = i; BK.end = 0; BK.done = BK.total = 0; BK.msg[0] = 0;
+  BK.t0 = SDL_GetTicks(); BK.poll_t = 0;
+  sauve_lock = BK.restore;
+#ifdef __PS5__
+  char tp[PATH_LEN], jp[PATH_LEN];
+  data_path(tp, sizeof tp, "xjob.tmp"); data_path(jp, sizeof jp, "xjob");
+  FILE *f = fopen(tp, "w");
+  int bad = !f;
+  if (f) { fprintf(f, "%s\n%s\n\n", BK.restore ? "restaurer" : "sauver", BK.d[i].path); bad = fclose(f) || rename(tp, jp); }
+#else
+  SDL_Thread *t = SDL_CreateThread(bk_thread, "l5sauve", NULL);
+  int bad = !t;
+  if (t) SDL_DetachThread(t);
+#endif
+  if (bad) { sauve_lock = 0; sfx(SFX_ERROR); toast("Impossible de lancer l'opération"); return; }
+  S.mode = MODE_SAUVE;
+  plat_log("sauvegarde : %s %s", BK.restore ? "restauration depuis" : "vers", BK.d[i].path);
+}
+
+static void sauve_restart(void) {                /* relance pour tout relire ; rien n'est enregistre avant */
+  toast("Relance du launcher…");
+  draw(); present();
+  if (!plat_restart_ui()) { plat_quit(); fflush(NULL); _exit(0); }
+  S.running = 0;
+}
+
+static void sauve_poll(void) {
+  if (S.mode != MODE_SAUVE) return;
+  Uint32 now = SDL_GetTicks();
+  if (BK.end) {
+    if (BK.end == 1 && BK.restore && now - BK.end_t > 2500) { BK.end_t = now; sauve_restart(); }
+    return;
+  }
+  if (now - BK.poll_t < 200) return;
+  BK.poll_t = now;
+  char pp[PATH_LEN], l[3][200] = { { 0 } };
+  data_path(pp, sizeof pp, "cache/xprog");
+  FILE *f = fopen(pp, "r");
+  if (!f) {
+    if (now - BK.t0 < 15000) return;
+    snprintf(l[0], sizeof l[0], "erreur:pas de réponse, relance le launcher");
+  } else {
+    for (int i = 0; i < 3 && fgets(l[i], sizeof l[i], f); i++) l[i][strcspn(l[i], "\r\n")] = 0;
+    fclose(f);
+  }
+  if (!strncmp(l[0], "erreur:", 7)) {
+    BK.end = 2; sauve_lock = 0;
+    snprintf(BK.msg, sizeof BK.msg, "%s", tr(l[0] + 7));
+    sfx(SFX_ERROR);
+  } else if (!strncmp(l[0], "fini", 4)) {
+    int sk = l[0][4] == ':' ? atoi(l[0] + 5) : 0;
+    BK.end = 1; BK.end_t = now;
+    if (BK.restore) snprintf(BK.msg, sizeof BK.msg, "%s", tr("Le launcher redémarre tout seul"));
+    else if (sk) snprintf(BK.msg, sizeof BK.msg, tr("%d fichiers non copiés : nom refusé par le disque"), sk);
+    else snprintf(BK.msg, sizeof BK.msg, "%s", tr("Tu peux retirer le disque"));
+    sfx(SFX_OK);
+  } else { BK.done = atoll(l[1]); BK.total = atoll(l[2]); }
+  if (BK.end) plat_log("sauvegarde : %s", l[0]);
+}
+
+static void sauve_input(int in) {
+  if (BK.end && !(BK.end == 1 && BK.restore) && (in == IN_OK || in == IN_BACK)) S.mode = MODE_BROWSE;
+}
+
+static void draw_sauve(void) {
+  int pw = 1000, ph = 400, px = (W - pw) / 2, py = (H - ph) / 2, cx = px + pw / 2, bw = pw - 200, bx = px + 100, by = py + 190;
+  glass_panel(px, py, pw, ph);
+  const char *t = BK.end == 2 ? (BK.restore ? "Restauration impossible" : "Sauvegarde impossible")
+                : BK.end ? (BK.restore ? "Restauration terminée" : "Sauvegarde terminée")
+                : (BK.restore ? "Restauration en cours…" : "Sauvegarde en cours…");
+  draw_text(S.f48, t, cx, py + 50, BK.end == 2 ? 0xff8a9a : 0xffffff, 1, pw - 100);
+  if (BK.end) {
+    draw_text(S.f26, BK.msg, cx, py + 180, 0xc9d1dc, 1, pw - 100);
+    if (!(BK.end == 1 && BK.restore)) draw_text(S.f22, "✕  Fermer", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+    return;
+  }
+  float k = BK.total > 0 ? (float)((double)BK.done / (double)BK.total) : 0;
+  if (k > 1) k = 1;
+  fill_round(bx, by, bw, 16, 8, 0xffffff, 40);
+  if (k > 0.02f) fill_round(bx, by, (int)(bw * k), 16, 8, S.th->accent, 255);
+  char pc[24];
+  snprintf(pc, sizeof pc, "%d %%", (int)(k * 100));
+  draw_text(S.f26, pc, cx, by + 34, 0xffffff, 1, 0);
+  draw_text(S.f22, "Ne retire pas le disque", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+}
+
+/* ------------------------------------------------------------------ */
 /* Section Mods : patchs de jeux pris directement chez leur auteur     */
 /* (releases GitHub, empreintes verifiees). Le payload va dans          */
 /* /data/payloads, le fichier XML eventuel dans le dossier de           */
 /* PS Patch System. « Jouer avec le patch » l'envoie puis lance le jeu. */
 /* ------------------------------------------------------------------ */
+/* La liste vient de mods.json (depot Launcher5-covers) : un patch peut etre ajoute sans nouvelle
+   version. Chaque champ est verifie ; sans reseau, la derniere liste connue, sinon celle-ci. */
+#define MODS_MAX 24
+#define MOD_XML_DIR "/data/user/patches/xml_prospero"
 typedef struct {
-  const char *name, *game, *title_id, *game_ver, *repo, *elf, *xml, *xml_dir, *cfg, *desc;
+  char name[48], game[64], title_id[12], game_ver[64], repo[80], elf[40], xml[40], cfg[96], desc[200];
 } ModDef;
-static const ModDef MODS[] = {
-  { "VI-Patch", "Grand Theft Auto VI", "PPSA38500", "01.002.001 / 01.002.002", "ZiZc3/VI-Patch", "vi-patch.elf", "PPSA38500.xml",
-    "/data/user/patches/xml_prospero", "/data/vi-patch/vipatch.txt",
+static int nmods = 1;
+static ModDef MODS[MODS_MAX] = {
+  { "VI-Patch", "Grand Theft Auto VI", "PPSA38500", "01.002.001 / 01.002.002", "ZiZc3/VI-Patch", "vi-patch.elf", "PPSA38500.xml", "/data/vi-patch/vipatch.txt",
     "60 FPS, 1080p, météo, vue à la première personne, effets de l'image…" },
 };
-#define NMODS ((int)(sizeof MODS / sizeof MODS[0]))
 
 enum { MV_LIST, MV_CFG };
 enum { MA_INSTALL, MA_PLAY, MA_SEND, MA_CFG, MA_REMOVE };
 static struct {
-  int sel, focus, act_sel, view, cfg_sel, cfg_top;
+  int sel, top, focus, act_sel, view, cfg_sel, cfg_top;
   int nacts, acts[8];
   SDL_atomic_t busy, done;                       /* fil en cours, resultat pret */
-  int checked[NMODS];                            /* 0 rien, 1 en cours, 2 connu, 3 echec */
-  char latest[NMODS][24], url_elf[NMODS][300], sha_elf[NMODS][72], url_xml[NMODS][300], sha_xml[NMODS][72];
+  int checked[MODS_MAX];                            /* 0 rien, 1 en cours, 2 connu, 3 echec */
+  char latest[MODS_MAX][24], url_elf[MODS_MAX][300], sha_elf[MODS_MAX][72], url_xml[MODS_MAX][300], sha_xml[MODS_MAX][72];
   char msg[160];
   int job_ok, job_mod;
   Uint32 play_at;                                /* « Jouer avec le patch » : lancement du jeu differe */
   int play_mod;
-  char iv[NMODS][24], gv[NMODS][24];             /* versions installee / du jeu (cache) */
-  int game[NMODS];
+  char iv[MODS_MAX][24], gv[MODS_MAX][24];             /* versions installee / du jeu (cache) */
+  int game[MODS_MAX];
   Uint32 seen_at;
   char cfg_key[40][64];
   char cfg_val[40];
@@ -9682,7 +9891,7 @@ static int mod_check_thread(void *u) {
       const char *dg = json_string_value(json_object_get(a, "digest"));
       if (!nm || !url || !dg || strncmp(dg, "sha256:", 7) || strncmp(url, "https://github.com/", 19)) continue;
       if (!strcmp(nm, MODS[m].elf)) { snprintf(MD.url_elf[m], 300, "%s", url); snprintf(MD.sha_elf[m], 72, "%s", dg + 7); }
-      else if (MODS[m].xml && !strcmp(nm, MODS[m].xml)) { snprintf(MD.url_xml[m], 300, "%s", url); snprintf(MD.sha_xml[m], 72, "%s", dg + 7); }
+      else if (MODS[m].xml[0] && !strcmp(nm, MODS[m].xml)) { snprintf(MD.url_xml[m], 300, "%s", url); snprintf(MD.sha_xml[m], 72, "%s", dg + 7); }
     }
     snprintf(MD.latest[m], sizeof MD.latest[m], "%s", tag ? tag : "");
     ok = MD.url_elf[m][0] != 0;
@@ -9736,7 +9945,7 @@ static int mod_install_thread(void *u) {
   snprintf(c.desc, sizeof c.desc, "%s", MODS[m].desc);
   MD.msg[0] = 0;
   int ok = !pcat_download(&c, "github", MD.msg, sizeof MD.msg);   /* payload + sa fiche, empreinte verifiee */
-  if (ok && MD.url_xml[m][0] && mod_fetch(MD.url_xml[m], MD.sha_xml[m], MODS[m].xml_dir, MODS[m].xml)) {
+  if (ok && MD.url_xml[m][0] && mod_fetch(MD.url_xml[m], MD.sha_xml[m], MOD_XML_DIR, MODS[m].xml)) {
     ok = 0;
     snprintf(MD.msg, sizeof MD.msg, "%s", tr("Fichier XML du patch non installé"));
   }
@@ -9763,9 +9972,9 @@ static void mod_remove(int m) {
   remove(p);
   strcat(p, ".json");
   remove(p);
-  if (MODS[m].xml) {
+  if (MODS[m].xml[0]) {
     char x[PATH_LEN + 80];
-    snprintf(x, sizeof x, "%s%s/%s", plat_root(), MODS[m].xml_dir, MODS[m].xml);
+    snprintf(x, sizeof x, "%s%s/%s", plat_root(), MOD_XML_DIR, MODS[m].xml);
     remove(x);
   }
   mods_refresh(1);
@@ -9806,7 +10015,7 @@ static void mod_cfg_load(int m) {
   char l[256];
   while (f && MD.ncfg < 40 && fgets(l, sizeof l, f)) {
     char *eq = strchr(l, '=');
-    if (!eq || eq == l || (eq[1] != '0' && eq[1] != '1')) continue;
+    if (!eq || eq == l || (eq[1] != '0' && eq[1] != '1') || isdigit((unsigned char)eq[2])) continue;   /* oui / non seulement, pas « =100 » */
     snprintf(MD.cfg_key[MD.ncfg], sizeof MD.cfg_key[0], "%.*s", (int)(eq - l), l);
     MD.cfg_val[MD.ncfg] = eq[1];
     MD.ncfg++;
@@ -9822,7 +10031,7 @@ static int mod_cfg_toggle(int m, int i) {        /* change un seul chiffre, le r
   char l[256];
   while (fgets(l, sizeof l, f)) {
     char *eq = strchr(l, '=');
-    if (eq && (size_t)(eq - l) == strlen(MD.cfg_key[i]) && !strncmp(l, MD.cfg_key[i], (size_t)(eq - l)) && (eq[1] == '0' || eq[1] == '1'))
+    if (eq && (size_t)(eq - l) == strlen(MD.cfg_key[i]) && !strncmp(l, MD.cfg_key[i], (size_t)(eq - l)) && (eq[1] == '0' || eq[1] == '1') && !isdigit((unsigned char)eq[2]))
       eq[1] = eq[1] == '1' ? '0' : '1';
     fputs(l, o);
   }
@@ -9836,7 +10045,7 @@ static int mod_cfg_toggle(int m, int i) {        /* change un seul chiffre, le r
 static void mods_refresh(int force) {
   if (!force && MD.seen_at && SDL_GetTicks() - MD.seen_at < 2000) return;
   MD.seen_at = SDL_GetTicks();
-  for (int m = 0; m < NMODS; m++) {
+  for (int m = 0; m < nmods; m++) {
     mod_installed(m, MD.iv[m], sizeof MD.iv[m]);
     MD.game[m] = mod_game(m, MD.gv[m], sizeof MD.gv[m]);
   }
@@ -9849,7 +10058,7 @@ static void mod_actions(int m) {
   if (iv[0]) {
     if (MD.game[m]) MD.acts[MD.nacts++] = MA_PLAY;
     MD.acts[MD.nacts++] = MA_SEND;
-    MD.acts[MD.nacts++] = MA_CFG;
+    if (MODS[m].cfg[0]) MD.acts[MD.nacts++] = MA_CFG;
     MD.acts[MD.nacts++] = MA_REMOVE;
   }
   if (MD.act_sel >= MD.nacts) MD.act_sel = MD.nacts - 1;
@@ -9871,7 +10080,115 @@ static const char *mod_act_label(int i) {
   }
 }
 
+/* ---- liste des patchs en ligne ---- */
+static ModDef mods_new[MODS_MAX];
+static int nmods_new;
+static SDL_atomic_t mods_list;                   /* 0 pas demandee, 1 en cours, 2 recue, 3 en place ou absente */
+
+static int mod_word(const char *s, size_t max, const char *extra) {   /* lettres, chiffres et quelques signes */
+  if (!s || !*s || strlen(s) >= max || *s == '.') return 0;
+  for (; *s; s++) if (!isalnum((unsigned char)*s) && !strchr(extra, *s)) return 0;
+  return 1;
+}
+static int mod_ext(const char *s, const char *e) {
+  size_t a = strlen(s), b = strlen(e);
+  return a > b && !strcasecmp(s + a - b, e);
+}
+static int mod_text(const char *s, size_t max) {
+  if (!s || !*s || strlen(s) >= max) return 0;
+  for (; *s; s++) if ((unsigned char)*s < 32) return 0;
+  return 1;
+}
+static int mods_parse(json_t *j, ModDef *out) {
+  static const char *const LG[L_COUNT] = { "fr", "en", "es", "de", "it", "pt" };
+  json_t *v; size_t i; int n = 0;
+  json_array_foreach(json_object_get(j, "mods"), i, v) {
+    if (n >= MODS_MAX) break;
+#define F(k) json_string_value(json_object_get(v, k))
+    const char *name = F("nom"), *game = F("jeu"), *tid = F("id"), *ver = F("versions"), *repo = F("depot"),
+               *elf = F("elf"), *xml = F("xml"), *cfg = F("reglages");
+#undef F
+    json_t *ds = json_object_get(v, "description");
+    const char *desc = json_string_value(json_object_get(ds, LG[i18n_lang()]));
+    if (!desc) desc = json_string_value(json_object_get(ds, "en"));
+    const char *sl = repo ? strchr(repo, '/') : NULL;
+    if (!mod_text(name, 48) || !mod_text(game, 64) || !mod_word(tid, 10, "") || strlen(tid) != 9 || !mod_text(ver, 64) ||
+        !mod_word(repo, 80, "-_./") || !sl || !sl[1] || strchr(sl + 1, '/') || strstr(repo, "..") ||
+        !mod_word(elf, 36, "-_.") || !mod_ext(elf, ".elf") || !mod_text(desc, 200)) {
+      plat_log("mods : ligne %d de la liste ignoree", (int)i + 1);
+      continue;
+    }
+    if (xml && (!mod_word(xml, 40, "-_.") || !mod_ext(xml, ".xml"))) xml = NULL;
+    if (cfg && (strncmp(cfg, "/data/", 6) || !mod_word(cfg + 6, 80, "-_./") || strstr(cfg, "..") || strstr(cfg, "//") ||
+                !strncasecmp(cfg, "/data/launcher5/", 16) || !strncasecmp(cfg, "/data/ps5_autoloader", 20) ||
+                !(mod_ext(cfg, ".txt") || mod_ext(cfg, ".ini") || mod_ext(cfg, ".cfg")))) cfg = NULL;
+    char low[40];
+    snprintf(low, sizeof low, "%s", elf);
+    for (char *q = low; *q; q++) *q = (char)tolower((unsigned char)*q);
+    int no = payload_excluded(elf) || strstr(low, "kstuff") || strstr(low, "shadowmount") || strstr(low, "launcher5");
+    for (int k = 0; k < n; k++) if (!strcasecmp(out[k].elf, elf)) no = 1;   /* un payload ne sert pas a deux patchs */
+    if (no) { plat_log("mods : %s refuse dans la liste", elf); continue; }
+    ModDef *m = &out[n++];
+    memset(m, 0, sizeof *m);
+    snprintf(m->name, sizeof m->name, "%s", name);
+    snprintf(m->game, sizeof m->game, "%s", game);
+    snprintf(m->title_id, sizeof m->title_id, "%s", tid);
+    snprintf(m->game_ver, sizeof m->game_ver, "%s", ver);
+    snprintf(m->repo, sizeof m->repo, "%s", repo);
+    snprintf(m->elf, sizeof m->elf, "%s", elf);
+    snprintf(m->xml, sizeof m->xml, "%s", xml ? xml : "");
+    snprintf(m->cfg, sizeof m->cfg, "%s", cfg ? cfg : "");
+    snprintf(m->desc, sizeof m->desc, "%s", desc);
+  }
+  return n;
+}
+static int mods_list_thread(void *u) {
+  (void)u;
+  char path[PATH_LEN];
+  data_path(path, sizeof path, "cache/mods.json");
+  const char *e = getenv("L5_MODS_URL");         /* liste locale pour les essais */
+  unsigned char *d; size_t n;
+  json_error_t err;
+  json_t *j = NULL;
+  if (plat_https_get(e && *e ? e : "https://raw.githubusercontent.com/cedsaill3/Launcher5-covers/main/mods.json", &d, &n, 256 << 10) == 200) {
+    j = json_loadb((const char *)d, n, 0, &err);
+    nmods_new = j ? mods_parse(j, mods_new) : 0;
+    if (nmods_new) gal_write(path, d, n);
+    free(d);
+  }
+  if (!nmods_new) {                              /* hors ligne : derniere liste connue */
+    if (j) json_decref(j);
+    j = json_load_file(path, 0, &err);
+    nmods_new = j ? mods_parse(j, mods_new) : 0;
+  }
+  if (j) json_decref(j);
+  SDL_AtomicSet(&mods_list, nmods_new ? 2 : 3);
+  return 0;
+}
+static void mods_list_tick(void) {
+  int st = SDL_AtomicGet(&mods_list);
+  if (!st) {
+    SDL_AtomicSet(&mods_list, 1);
+    SDL_Thread *t = SDL_CreateThread(mods_list_thread, "l5modlist", NULL);
+    if (t) SDL_DetachThread(t); else SDL_AtomicSet(&mods_list, 3);
+    return;
+  }
+  /* mise en place quand rien n'est en cours : les numeros des patchs changent */
+  if (st != 2 || MD.focus || MD.view != MV_LIST || MD.play_at || SDL_AtomicGet(&MD.busy) || SDL_AtomicGet(&MD.done)) return;
+  SDL_AtomicSet(&mods_list, 3);
+  char keep[40];
+  snprintf(keep, sizeof keep, "%s", MODS[MD.sel].elf);
+  memcpy(MODS, mods_new, sizeof MODS);
+  nmods = nmods_new;
+  memset(MD.checked, 0, sizeof MD.checked);
+  MD.sel = MD.top = 0;
+  for (int i = 0; i < nmods; i++) if (!strcmp(MODS[i].elf, keep)) MD.sel = i;
+  mods_refresh(1);
+  plat_log("mods : liste a jour, %d patch(s)", nmods);
+}
+
 static void mods_tick(void) {
+  if (S.sec == SEC_MODS) mods_list_tick();
   if (SDL_AtomicGet(&MD.done)) {
     SDL_AtomicSet(&MD.done, 0);
     mods_refresh(1);                             /* (pas de relecture complete de la liste : 5 s figees) */
@@ -9904,7 +10221,7 @@ static void mods_input(int in) {
   }
   if (!MD.focus) {
     if (in == IN_UP && MD.sel > 0) { MD.sel--; sfx(SFX_MOVE); }
-    else if (in == IN_DOWN && MD.sel < NMODS - 1) { MD.sel++; sfx(SFX_MOVE); }
+    else if (in == IN_DOWN && MD.sel < nmods - 1) { MD.sel++; sfx(SFX_MOVE); }
     else if (in == IN_OK || in == IN_RIGHT) { MD.focus = 1; MD.act_sel = 0; mod_check(MD.sel); sfx(SFX_OK); }
     return;
   }
@@ -9934,8 +10251,11 @@ static void draw_mods(void) {
   int px = CAR_X, py = 165, sw = 560, sh = 150;
   mods_refresh(0);
   draw_text(S.f22, "MODS", px + 4, py - 8, S.th->accent, 0, 0);
-  for (int i = 0; i < NMODS; i++) {
-    int y = py + 26 + i * (sh + 14), on = i == MD.sel, act = on && !MD.focus;
+  int vis = (H - py - 26 - 120) / (sh + 14);      /* la liste defile quand elle est longue */
+  if (MD.sel < MD.top) MD.top = MD.sel;
+  if (MD.sel >= MD.top + vis) MD.top = MD.sel - vis + 1;
+  for (int i = MD.top; i < nmods && i < MD.top + vis; i++) {
+    int y = py + 26 + (i - MD.top) * (sh + 14), on = i == MD.sel, act = on && !MD.focus;
     uint32_t ac = S.th->accent;
     if (act) {
       if (!S.lite) glow(px + 80, y + sh / 2, 160, ac, 70);
@@ -10032,6 +10352,7 @@ static void handle(int in) {
 
 static void handle_inner(int in) {
   if (S.mode == MODE_UPDATE) { update_input(in); return; }
+  if (S.mode == MODE_SAUVE) { sauve_input(in); return; }
   if (boot_job && in == IN_BACK) { boot_cancel = 1; return; }   /* ○ : annule les payloads au demarrage */
   if (S.mode == MODE_BROWSE && S.sec == SEC_MODS && in != IN_L1 && in != IN_R1 && in != IN_START) {
     mods_input(in);                              /* patchs de jeux */
@@ -10500,6 +10821,19 @@ int main(int argc, char **argv) {
       for (int i = 0; i < theme_builtin_count(); i++)
         if (!strcmp(theme_builtin(i)->name, S.menu.theme)) S.cur = *theme_builtin(i);
     }
+    /* nouveau fond de base (2.5.18) : une seule fois, et seulement pour qui avait garde l'ancien */
+    char mark[PATH_LEN];
+    struct stat ms;
+    data_path(mark, sizeof mark, "cache/fond-base");
+    if (stat(mark, &ms)) {
+      if (!strcmp(S.cur.name, "Launcher5") && !strcmp(S.cur.wallpaper, "launcher5-crane.jpg")) {
+        snprintf(S.cur.wallpaper, sizeof S.cur.wallpaper, "%s", theme_builtin(0)->wallpaper);
+        if (theme_save(dir, &S.cur)) plat_log("impossible d'enregistrer %s", dir);
+        S.theme_sig = file_sig(dir);
+      }
+      FILE *mf = fopen(mark, "w");
+      if (mf) fclose(mf);
+    }
     S.base = &S.cur;
     S.th = S.base;
     S.tiles_corners = S.cur.corners;
@@ -10597,7 +10931,7 @@ int main(int argc, char **argv) {
     music_pause(0);
     music_update();
     WHERE("changements exterieurs");
-    if (S.frame % 90 == 45) check_external_changes();
+    if (S.frame % 90 == 45 && !sauve_lock) check_external_changes();
     {
       Uint32 limit = saver_secs ? (Uint32)saver_secs * 1000 : (Uint32)S.menu.saver * 60000;
       if (!S.saver_on && limit && S.mode == MODE_BROWSE && !S.launching && S.boot_done &&

@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.17 · [English below](#english)
+**par cedsaill** · v2.5.18 · [English below](#english)
 
 **Tu lances Launcher5, tu joues.** Tout est automatique : au premier lancement, il installe
 kstuff et ShadowMount et s'ajoute au démarrage de la console. À chaque allumage, tout est
@@ -53,7 +53,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 - **Section Payloads** : catalogue avec mises à jour, liste « Au démarrage », payloads actifs
   affichés en haut à droite, payloads noyau envoyés seulement au démarrage et jamais deux fois
 - Les jeux installés ou montés (PKG, FPKG) apparaissent tout seuls, même launcher ouvert
-- **Studio Thème** à la manette : 24 thèmes dont **Loader GX** (interface claire façon USB Loader GX) et **Rebug** (interface façon XMB), 8 fonds d'écran, fond animé, couleurs, effets animés,
+- **Studio Thème** à la manette : 24 thèmes dont **Loader GX** (interface claire façon USB Loader GX) et **Rebug** (interface façon XMB), 9 fonds d'écran, fond animé, couleurs, effets animés,
   particules, style de boîtier, musique d'ambiance (une musique fournie)
 - Sons d'interface (5 styles) et sons de démarrage
 - **Menu rapide** (OPTIONS) : catalogue de payloads, aide, relancer, vider le cache des jaquettes,
@@ -63,6 +63,8 @@ prêt et le launcher s'ouvre sur tes jeux.
 - Français, anglais, espagnol, allemand, italien, portugais selon la langue de la console
 - Tuile **Launcher5** sur l'accueil de la PS5, affichage par la carte graphique (4K, 60 images/s),
   images/s et résolution affichées en haut à droite
+- **Sauvegarde sur USB** : réglages, favoris, dossiers, temps de jeu, thèmes et images, à restaurer en un bouton
+  (*Paramètres › Console et aide*) ; après une réinitialisation, réinstalle tes jeux avant de restaurer
 - **Désinstallation** depuis les Paramètres
 
 ## Installation
@@ -209,6 +211,9 @@ Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** 
 
 **Your own categories:** △ › Change category › + New category. **Theme gallery:** 73 wallpapers in 4K
 and full themes, installed with the controller.
+
+**USB backup:** *Settings › Console and help › Back up to USB* saves settings, favourites, folders, play time,
+themes and images; *Restore from USB* brings them back. After a console reset, reinstall your games before restoring.
 
 **Uninstall:** *Settings › Console and help › Uninstall Launcher5* restores your original `autoload.txt` and removes
 the tile; restart the console and the tile is gone from the home screen.
