@@ -28,6 +28,8 @@ prêt et le launcher s'ouvre sur tes jeux.
 |---|---|
 | ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
 
+![Galerie de thèmes](docs/galerie.jpg)
+
 ## Fonctions
 - **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, `autoload.txt`
   créé ou complété (l'ancien est sauvegardé), jeux prêts à l'ouverture
@@ -42,7 +44,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 - **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-switch))
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
-- **Galerie de thèmes** : 30 fonds 4K et thèmes complets à installer à la manette
+- **Galerie de thèmes** : 45 fonds 4K et thèmes complets à installer à la manette
 - Sections : Jeux PS5, Jeux PS4, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
 - **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
   « Jouer avec le patch »
@@ -192,6 +194,8 @@ Coming from a previous version: accept the update offered in the launcher (or se
 |---|---|
 | ![Switch 1](docs/switch1-en.jpg) | ![Switch 2](docs/switch2-en.jpg) |
 
+![Theme gallery](docs/galerie-en.jpg)
+
 **Switch games:** games from ProsperoEden show up in Launcher5 and start directly with ✕.
 **ProsperoEden must be installed and configured first** (version 1.000.080 or later), with files dumped
 from your own console: Switch **firmware** in `/data/prosperoeden/firmware/`, **`prod.keys`** in
@@ -203,7 +207,7 @@ Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** 
 
 **Always the latest kstuff-ng:** checked once a day, used at the next boot.
 
-**Your own categories:** △ › Change category › + New category. **Theme gallery:** 30 wallpapers in 4K
+**Your own categories:** △ › Change category › + New category. **Theme gallery:** 45 wallpapers in 4K
 and full themes, installed with the controller.
 
 **Uninstall:** *Settings › Uninstall Launcher5* restores your original `autoload.txt` and removes
