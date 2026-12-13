@@ -9598,7 +9598,7 @@ typedef struct {
   const char *name, *game, *title_id, *game_ver, *repo, *elf, *xml, *xml_dir, *cfg, *desc;
 } ModDef;
 static const ModDef MODS[] = {
-  { "VI-Patch", "Grand Theft Auto VI", "PPSA38500", "01.002.001", "ZiZc3/VI-Patch", "vi-patch.elf", "PPSA38500.xml",
+  { "VI-Patch", "Grand Theft Auto VI", "PPSA38500", "01.002.001 / 01.002.002", "ZiZc3/VI-Patch", "vi-patch.elf", "PPSA38500.xml",
     "/data/user/patches/xml_prospero", "/data/vi-patch/vipatch.txt",
     "60 FPS, 1080p, météo, vue à la première personne, effets de l'image…" },
 };
@@ -9638,6 +9638,13 @@ static void mod_installed(int m, char *ver, size_t n) {
   const char *v = json_string_value(json_object_get(j, "version"));
   snprintf(ver, n, "%s", v ? v : "?");
   json_decref(j);
+}
+
+/* le patch connait-il cette version du jeu ? (game_ver : une ou plusieurs, "01.002.001 / 01.002.002") */
+static int mod_ver_ok(int m, const char *gv) {
+  char v[11];
+  snprintf(v, sizeof v, "%s", gv);               /* les 10 premiers caracteres : 01.002.001 */
+  return !v[0] || (strlen(v) == 10 && strstr(MODS[m].game_ver, v) != NULL);
 }
 
 /* le jeu est-il installe, et dans quelle version ? */
@@ -9958,10 +9965,10 @@ static void draw_mods(void) {
   snprintf(line, sizeof line, tr("Installé : %s      Dernière version : %s"), iv[0] ? iv : tr("non"), lat);
   draw_text(S.f26, line, tx, ty + 140, S.th->accent, 0, cw - 100);
   if (!game) snprintf(line, sizeof line, tr("%s (%s) n'est pas installé"), MODS[m].game, MODS[m].title_id);
-  else if (gv[0] && strncmp(gv, MODS[m].game_ver, strlen(MODS[m].game_ver)))
+  else if (!mod_ver_ok(m, gv))
     snprintf(line, sizeof line, tr("⚠ Jeu en version %s : le patch est fait pour la %s"), gv, MODS[m].game_ver);
   else snprintf(line, sizeof line, tr("Jeu installé : %s %s"), MODS[m].game, gv);
-  draw_text(S.f26, line, tx, ty + 186, game && (!gv[0] || !strncmp(gv, MODS[m].game_ver, strlen(MODS[m].game_ver))) ? 0x9aa4b5 : 0xffb84d, 0, cw - 100);
+  draw_text(text_w(S.f26, line) > cw - 100 ? S.f22 : S.f26, line, tx, ty + 186, game && mod_ver_ok(m, gv) ? 0x9aa4b5 : 0xffb84d, 0, cw - 100);
   snprintf(line, sizeof line, tr("Source : github.com/%s"), MODS[m].repo);
   draw_text(S.f22, line, tx, ty + 232, 0x7d8799, 0, cw - 100);
   if (SDL_AtomicGet(&MD.busy) && MD.checked[m] == 2) draw_text(S.f26, tr("Téléchargement…"), tx, ty + 268, S.th->accent, 0, 0);
