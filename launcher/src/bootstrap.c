@@ -781,19 +781,74 @@ static int export_catalog(void) {
 /* ------------------------------------------------------------------ */
 /* Lancements                                                          */
 /* ------------------------------------------------------------------ */
-static int launch_title(const char *title_id) {
+int sceSystemServiceLaunchWebBrowser(const char *uri, void *param);
+
+/* Tuile « page web » (Payload Manager, ShadowMount+, WebKit Autoloader…) : pas de programme,
+   seulement une adresse a ouvrir dans le navigateur. 1 si c'en est une. */
+static int web_tile(const char *title_id, char *uri, size_t n) {
+  static const char *const DIRS[] = { "/user/app/%s", "/system_ex/app/%s" };
+  for (int i = 0; i < 2; i++) {
+    char dir[128], path[192], buf[8192];
+    snprintf(dir, sizeof dir, DIRS[i], title_id);
+    snprintf(path, sizeof path, "%s/eboot.bin", dir);
+    if (!access(path, F_OK)) return 0;
+    snprintf(path, sizeof path, "%s/sce_sys/param.json", dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) continue;
+    buf[fread(buf, 1, sizeof buf - 1, f)] = 0;
+    fclose(f);
+    char *p = strstr(buf, "\"deeplinkUri\"");
+    if (!p || !(p = strchr(p + 13, ':')) || !(p = strchr(p, '"'))) continue;
+    size_t k = 0;
+    for (p++; *p && *p != '"' && k + 1 < n; p++) if (*p != '\\') uri[k++] = *p;   /* « http:\/\/ » possible */
+    uri[k] = 0;
+    if (!strncmp(uri, "http://", 7) || !strncmp(uri, "https://", 8)) return 1;
+  }
+  return 0;
+}
+
+/* 0 : lance, 1 : page ouverte dans le navigateur, negatif : erreur */
+static int launch_title_args(const char *title_id, char **argv) {
   app_launch_ctx_t ctx = { 0 };
-  char *argv[] = { NULL };
-  int app_id, err;
+  int app_id, err, closed = 0;
   if ((err = sceUserServiceGetForegroundUser(&ctx.user_id))) return err;
+  time_t t0 = time(NULL);
   if ((app_id = sceSystemServiceGetAppIdOfRunningBigApp()) > 0) {
+    closed = 1;
     sceSystemServiceKillApp(app_id, -1, 0, 0);
-    usleep(300 * 1000);
+    do usleep(300 * 1000);
+    while (sceSystemServiceGetAppIdOfRunningBigApp() == app_id && time(NULL) - t0 < 10);
+  }
+  char uri[512];
+  if (web_tile(title_id, uri, sizeof uri)) {
+    err = sceSystemServiceLaunchWebBrowser(uri, NULL);
+    logf("ouverture de %s dans le navigateur (%s) : %d", title_id, uri, err);
+    return err < 0 ? err : 1;
   }
   ctx.structsize = sizeof ctx;
   err = sceSystemServiceLaunchApp(title_id, argv, &ctx);
-  logf("lancement de %s : %d", title_id, err);
+  /* l'application fermee met parfois plusieurs secondes a disparaitre : la console refuse
+     le lancement tant qu'elle est encore la */
+  for (int i = 1; (unsigned)err == 0x80940010u && closed && time(NULL) - t0 < 15; i++) {
+    if (i == 1) logf("lancement de %s refuse (0x%x) : attente de la fermeture de l'application ouverte", title_id, (unsigned)err);
+    sleep(1);
+    err = sceSystemServiceLaunchApp(title_id, argv, &ctx);
+  }
+  logf("lancement de %s : %d (%ld s)", title_id, err, (long)(time(NULL) - t0));
   return err < 0 ? err : 0;
+}
+
+static int launch_title(const char *title_id) {
+  char *argv[] = { NULL };
+  return launch_title_args(title_id, argv);
+}
+
+/* Jeu Switch : ProsperoEden (GPL) demarre directement le jeu donne par « --rom », et se ferme
+   quand on le quitte (« --exit-after-game ») : on revient alors au launcher. */
+static int launch_switch(const char *eden_id, char *rom) {
+  char *argv[] = { "--rom", rom, "--exit-after-game", NULL };
+  logf("jeu Switch avec %s : %s", eden_id, rom);
+  return launch_title_args(eden_id, argv);
 }
 
 /* Lance un ELF comme un vrai payload (processus a part, comme le fait l'elfldr du
@@ -1250,7 +1305,8 @@ static pid_t start_ui(void) {
   if (gpu_wanted()) {
     remove(GPU_OK);
     gpu_log_from = log_size();
-    if (!launch_title(GPU_ID)) {
+    /* remise en place si besoin : le dessin classique laisse sa propre copie au meme endroit */
+    if (!gpu_mountpoint() && !gpu_mount() && !launch_title(GPU_ID)) {
       pid_t p = -1;
       for (int i = 0; i < 80 && p <= 0; i++) { usleep(100 * 1000); p = gpu_pid(); }
       if (p > 0) {
@@ -1639,7 +1695,7 @@ int main(int argc, char **argv) {
   struct stat st;
   for (;;) {
     /* 1) l'interface est ouverte : on attend une demande */
-    int launched = 0, tick = 0;
+    int launched = 0, reopen = 0, tick = 0;
     while (ui > 0 && alive(ui)) {
       if (++tick % 30 == 0 && appinfo_sig() != catalog_sig) {   /* toutes les 3 s */
         logf("base des applications modifiee : liste des jeux mise a jour");
@@ -1741,8 +1797,24 @@ int main(int argc, char **argv) {
           continue;
         }
         if (!strcmp(type, "title")) {
-          if (launch_title(value)) notify("Launcher5 : le lancement a échoué");
-          else launched = 1;
+          int r = launch_title(value);
+          if (r < 0) {                           /* on ne reste pas dehors : le launcher se rouvre */
+            notify("Launcher5 : le lancement a échoué");
+            reopen = 1;
+          } else launched = !r;                  /* page web : pas de partie a attendre */
+        } else if (!strcmp(type, "switch")) {
+          /* cwd : « <emulateur> <jeu> » ; le temps de jeu est compte pour le jeu */
+          char *sp = strchr(cwd, ' ');
+          int r = -1;
+          if (sp) { *sp = 0; r = launch_switch(cwd, value); }
+          if (r < 0) {
+            notify("Launcher5 : le lancement a échoué");
+            reopen = 1;
+          } else {
+            launched = 1;
+            snprintf(type, sizeof type, "title");
+            snprintf(value, sizeof value, "%s", sp + 1);
+          }
         } else if (!strcmp(type, "hb")) {
           char *hb_argv[] = { value, NULL };
           char *envp[] = { NULL };
@@ -1769,6 +1841,8 @@ int main(int argc, char **argv) {
     }
 #endif
     ui = -1;
+
+    if (reopen) { ui = start_ui(); continue; }
 
     /* 2) un jeu a ete lance : retour automatique quand il est ferme */
     if (launched) {

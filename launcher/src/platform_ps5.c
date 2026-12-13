@@ -189,7 +189,9 @@ static int system_shortcut(App *a, char *msg, size_t n) {
 int plat_launch(Menu *m, App *a, char *msg, size_t n) {
   const char *name = menu_display_name(m, a);
   char path[PATH_LEN];
-  switch (a->kind) {
+  /* range a la main dans une autre categorie : il se lance toujours selon ce qu'il est vraiment */
+  int kind = a->forced != CAT_AUTO ? a->kind0 : a->kind;
+  switch (kind) {
   case KIND_PAYLOAD:
     if (send_payload(a->path, msg, n)) return -1;
     snprintf(msg, n, tr("Payload « %s » envoyé"), name);
@@ -202,6 +204,15 @@ int plat_launch(Menu *m, App *a, char *msg, size_t n) {
     snprintf(msg, n, tr("Lancement de « %s »…"), name);
     plat_log("demande de lancement : %s", a->id);
     return 0;
+  case KIND_SWITCH: case KIND_SWITCH2: {
+    /* le bootstrap ouvre ProsperoEden en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
+    char who[ID_LEN * 2 + 16];
+    snprintf(who, sizeof who, "%s %s", a->cat, a->id);
+    if (write_request("switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    snprintf(msg, n, tr("Lancement de « %s »…"), name);
+    plat_log("demande de lancement Switch : %s (%s)", a->path, who);
+    return 0;
+  }
   case KIND_HOMEBREW:
     /* homebrew installe comme application : il se lance par son identifiant */
     if (a->flags & APPF_INSTALLED) {

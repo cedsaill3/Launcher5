@@ -5,6 +5,7 @@
  *   /user/app/<ID>/sce_sys/param.sfo    jeux PS4
  *   /user/appmeta/<ID>/icon0.png        jaquettes
  *   /data/homebrew/<nom>/               homebrews
+ *   /data/prosperoeden/roms/             jeux Switch (ouverts par ProsperoEden)
  *   /data/payloads/(nom).elf            payloads (et dossiers de Payload Manager, etaHEN)
  *
  * Launcher5 (c) 2026 cedsaill
@@ -460,6 +461,158 @@ static void add_system(Menu *m, const char *id, const char *title) {
   menu_add_app(m, &a);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jeux Switch : dossier « roms » de ProsperoEden                       */
+/* ------------------------------------------------------------------ */
+#define EDEN_DIR "/data/prosperoeden"
+#define ROMS_MAX 512
+typedef struct { char rel[300]; uint64_t tid; long ver; } Rom;   /* tid : identifiant entre crochets (0 : absent) */
+
+static void scan_rom_dir(const char *root, const char *sub, int depth, Rom *r, int *n) {
+  char dir[PATH_LEN];
+  snprintf(dir, sizeof dir, "%s%s%s", root, sub[0] ? "/" : "", sub);
+  DIR *d = opendir(dir);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d)) && *n < ROMS_MAX) {
+    if (e->d_name[0] == '.') continue;
+    char p[PATH_LEN + 260], rel[600];
+    snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+    snprintf(rel, sizeof rel, "%s%s%s", sub, sub[0] ? "/" : "", e->d_name);
+    if (strlen(rel) >= sizeof r->rel || strpbrk(rel, "\r\n")) continue;
+    struct stat st;
+    if (stat(p, &st)) continue;
+    if (S_ISDIR(st.st_mode)) { if (depth > 0) scan_rom_dir(root, rel, depth - 1, r, n); continue; }
+    size_t l = strlen(e->d_name);
+    if (l < 5 || (strcasecmp(e->d_name + l - 4, ".nsp") && strcasecmp(e->d_name + l - 4, ".xci"))) continue;
+    Rom *o = &r[(*n)++];
+    memset(o, 0, sizeof *o);
+    snprintf(o->rel, sizeof o->rel, "%s", rel);
+    for (const char *b = strchr(e->d_name, '['); b; b = strchr(b + 1, '[')) {
+      size_t k = strspn(b + 1, "0123456789abcdefABCDEF");
+      if (k == 16 && b[17] == ']') o->tid = strtoull(b + 1, NULL, 16);
+      else if ((b[1] == 'v' || b[1] == 'V') && b[2 + strspn(b + 2, "0123456789")] == ']') o->ver = atol(b + 2);
+    }
+  }
+  closedir(d);
+}
+
+/* identifiant d'un .nsp sans crochets : nom de son ticket dans la liste des fichiers (en tete) */
+static uint64_t nsp_title(const char *path) {
+  size_t l = strlen(path);
+  if (strcasecmp(path + l - 4, ".nsp")) return 0;
+  FILE *f = fopen(path, "rb");
+  if (!f) return 0;
+  static char buf[65536];
+  size_t n = fread(buf, 1, sizeof buf, f);
+  fclose(f);
+  if (n < 64 || memcmp(buf, "PFS0", 4)) return 0;
+  for (size_t i = 48; i + 4 < n; i++)
+    if (!memcmp(buf + i, ".tik", 4)) {
+      char id[17];
+      memcpy(id, buf + i - 32, 16); id[16] = 0;
+      if (strspn(id, "0123456789abcdefABCDEF") == 16) return strtoull(id, NULL, 16);
+    }
+  return 0;
+}
+
+static int has_word(const char *s, const char *w) {   /* sans casse, points et tirets bas compris comme des espaces */
+  size_t l = strlen(w);
+  for (; *s; s++) {
+    size_t i = 0;
+    while (i < l && s[i] && (s[i] == '.' || s[i] == '_' ? ' ' : tolower((unsigned char)s[i])) == w[i]) i++;
+    if (i == l && !isdigit((unsigned char)s[i])) return 1;
+  }
+  return 0;
+}
+
+/* ProsperoEden range nom et image d'un jeu sous ce numero (FNV-1a du chemin dans « roms ») */
+static uint32_t rom_hash(const char *rel) {
+  uint32_t h = 2166136261u;
+  for (const unsigned char *c = (const unsigned char *)rel; *c; c++) h = (h ^ *c) * 16777619u;
+  return h;
+}
+
+static int rom_known(const char *rel) {           /* ProsperoEden l'a reconnu comme un jeu */
+  char num[16], p[PATH_LEN];
+  snprintf(num, sizeof num, "%08x", (unsigned)rom_hash(rel));
+  P(p, sizeof p, EDEN_DIR "/covers/%s.name", num, NULL);
+  return exists(p);
+}
+
+/* Un dossier par jeu, avec sa mise a jour et ses DLC a cote : seul le jeu est montre. */
+static int rom_extra(const Rom *r, int n, int i) {
+  const char *sl = strrchr(r[i].rel, '/');
+  if (!sl || strcasecmp(r[i].rel + strlen(r[i].rel) - 4, ".nsp") || rom_known(r[i].rel)) return 0;
+  size_t l = (size_t)(sl - r[i].rel) + 1;
+  int named = has_word(sl, "update") || has_word(sl, "upd") || has_word(sl, "dlc");
+  for (int k = 0; k < n; k++) {
+    if (k == i || strncmp(r[k].rel, r[i].rel, l) || strchr(r[k].rel + l, '/')) continue;
+    if (rom_known(r[k].rel)) return 1;
+    const char *o = r[k].rel + l;
+    if (named && !has_word(o, "update") && !has_word(o, "upd") && !has_word(o, "dlc")) return 1;
+  }
+  return 0;
+}
+
+static void scan_switch(Menu *m) {
+  const char *eden = NULL;                       /* ProsperoEden installe : c'est lui qui ouvre les jeux */
+  for (int i = 0; i < m->napps && !eden; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && has_word(m->apps[i].title, "prosperoeden")) eden = m->apps[i].id;
+  if (!eden) return;
+  char who[ID_LEN], root[PATH_LEN], p[PATH_LEN + 320];
+  snprintf(who, sizeof who, "%s", eden);
+  /* dossier des jeux choisi dans ProsperoEden (Settings > Game files), sinon le sien */
+  P(p, sizeof p, EDEN_DIR "/config/prosperoeden.json", NULL, NULL);
+  json_t *j = json_load_file(p, 0, NULL);
+  const char *gf = json_string_value(json_object_get(j, "game_files"));
+  P(root, sizeof root, "%s/roms", gf && gf[0] == '/' && strlen(gf) < 240 ? gf : EDEN_DIR, NULL);
+  json_decref(j);
+  Rom *r = calloc(ROMS_MAX, sizeof *r);
+  if (!r) return;
+  int n = 0;
+  scan_rom_dir(root, "", 3, r, &n);
+  for (int i = 0; i < n; i++) {
+    int skip = !strcasecmp(r[i].rel + strlen(r[i].rel) - 4, ".nsp") && (r[i].tid & 0xfff);   /* mise a jour ou DLC */
+    for (int k = 0; k < n && !skip; k++)         /* meme jeu deux fois : le plus ancien est le jeu, l'autre sa mise a jour */
+      skip = k != i && r[i].tid && r[k].tid == r[i].tid && (r[k].ver < r[i].ver || (r[k].ver == r[i].ver && k < i));
+    if (skip || rom_extra(r, n, i)) continue;
+    const char *file = strrchr(r[i].rel, '/');
+    file = file ? file + 1 : r[i].rel;
+    uint32_t h = rom_hash(r[i].rel);
+    App a = {0};
+    snprintf(a.id, sizeof a.id, "nx:%08x", (unsigned)h);
+    snprintf(a.path, sizeof a.path, "%s/%s", root, r[i].rel);
+    snprintf(a.cat, sizeof a.cat, "%s", who);
+    char num[16];
+    snprintf(num, sizeof num, "%08x", (unsigned)h);
+    P(a.icon, sizeof a.icon, EDEN_DIR "/covers/%s.tga", num, NULL);
+    if (!exists(a.icon)) a.icon[0] = 0;
+    P(p, sizeof p, EDEN_DIR "/covers/%s.name", num, NULL);
+    FILE *f = fopen(p, "r");
+    if (f) {
+      if (!fgets(a.title, sizeof a.title, f)) a.title[0] = 0;
+      a.title[strcspn(a.title, "\r\n")] = 0;
+      fclose(f);
+    }
+    if (!a.title[0]) {                           /* pas encore vu par ProsperoEden : nom du fichier, nettoye */
+      size_t l = strcspn(file, "[(");
+      if (l < 2) l = strlen(file);
+      if (l > strlen(file) - 4) l = strlen(file) - 4;
+      snprintf(a.title, sizeof a.title, "%.*s", (int)l, file);
+      if (!strchr(a.title, ' ')) for (char *c = a.title; *c; c++) if (*c == '.' || *c == '_') *c = ' ';
+      for (size_t k = strlen(a.title); k && strchr(" ._-", a.title[k - 1]); ) a.title[--k] = 0;
+    }
+    uint64_t tid = r[i].tid ? r[i].tid : nsp_title(a.path);
+    /* les identifiants Switch 2 commencent par 04 (01 pour la Switch) */
+    int nx2 = (tid >> 56) == 0x04 || has_word(r[i].rel, "switch 2") || has_word(r[i].rel, "switch2") ||
+              has_word(r[i].rel, "nsw2") || has_word(r[i].rel, "ns2");
+    a.kind = nx2 ? KIND_SWITCH2 : KIND_SWITCH;
+    menu_add_app(m, &a);
+  }
+  free(r);
+}
+
 void scan_all(Menu *m) {
   /* section Parametres du launcher (les titres sont mis a jour par l'interface) */
   add_system(m, "cfg:theme", "Thème");
@@ -471,5 +624,6 @@ void scan_all(Menu *m) {
   add_system(m, "sys:home", "Quitter vers l'accueil PS5");
   scan_installed(m);
   scan_homebrew(m);
+  scan_switch(m);
   scan_payloads(m);
 }

@@ -130,22 +130,29 @@ static const char *PALETTE_NAMES[] = {
 /* ------------------------------------------------------------------ */
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
-enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS, SEC_COUNT };
+enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS,
+       SEC_NX, SEC_NX2, SEC_USER, SEC_COUNT = SEC_USER + UCAT_MAX };   /* SEC_USER… : categories de l'utilisateur */
 static const char *SEC_NAMES[SEC_COUNT] = {
   "Mes dossiers", "Favoris", "Jeux PS5", "Jeux PS4", "Médias", "Homebrews", "Émulateurs", "Payloads", "Plus joués",
-  "Récents", "Mods", "Xplorer", "Paramètres"
+  "Récents", "Mods", "Xplorer", "Paramètres", "Switch 1", "Switch 2"
 };
 /* ordre d'affichage des sections (« Mes dossiers » apres les emulateurs) */
-static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_HOME, SEC_PAYLOAD,
+static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_NX, SEC_NX2,
+                                          SEC_USER, SEC_USER + 1, SEC_USER + 2, SEC_USER + 3, SEC_USER + 4, SEC_USER + 5, SEC_USER + 6, SEC_USER + 7,
+                                          SEC_MEDIA, SEC_HB, SEC_EMU, SEC_HOME, SEC_PAYLOAD,
                                           SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS };
 static int sec_pos(int s) { int i = 0; while (i < SEC_COUNT - 1 && SEC_ORDER[i] != s) i++; return i; }
 /* sections triees par nom : saut par lettre (L2 / R2) */
 #define SEC_SORTED_BY_NAME(s) ((s) != SEC_HOME && (s) != SEC_RECENT && (s) != SEC_TOP)
-static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE" };
+static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE", "SWITCH 1", "SWITCH 2" };
+#define IS_NX(k) ((k) == KIND_SWITCH || (k) == KIND_SWITCH2)
 static const char *VIEW_NAMES[VIEW_COUNT] = { "Cover Flow", "Grille", "Carrousel" };
 
 /* Un contenu peut apparaitre dans plusieurs sections (ex. VLC : Homebrews et Medias) */
+static const int CAT_SEC[CAT_COUNT] = { -1, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_NX, SEC_NX2 };
+static int cat_sec(int c) { return c < CAT_COUNT ? CAT_SEC[c] : SEC_USER + c - CAT_COUNT; }
 static int sec_match(int sec, const App *a) {
+  if (a->forced != CAT_AUTO) return sec == cat_sec(a->forced);   /* categorie choisie a la main : celle-la seulement */
   switch (sec) {
   case SEC_PS5: return a->kind == KIND_PS5;
   case SEC_PS4: return a->kind == KIND_PS4;
@@ -154,6 +161,8 @@ static int sec_match(int sec, const App *a) {
   case SEC_EMU: return (a->flags & APPF_EMU) != 0;
   case SEC_PAYLOAD: return a->kind == KIND_PAYLOAD;
   case SEC_SYS: return a->kind == KIND_SYSTEM;
+  case SEC_NX: return a->kind == KIND_SWITCH;
+  case SEC_NX2: return a->kind == KIND_SWITCH2;
   }
   return 0;
 }
@@ -161,17 +170,19 @@ static int sec_match(int sec, const App *a) {
 /* ------------------------------------------------------------------ */
 /* Etat                                                                */
 /* ------------------------------------------------------------------ */
-enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP };
+enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY };
 /* lignes de l'editeur de theme */
 enum { R_PRESET, R_LAYOUT, R_AUTO, R_ACCENT, R_ACCENT2, R_TOP, R_BOTTOM, R_BG, R_WALL, R_BGANIM, R_ART, R_FX, R_FXSPEED, R_GLOW, R_PART, R_PSTYLE,
        R_FALL, R_CASE, R_CORNERS, R_CLOCK, R_SFX, R_MUSIC, R_VOLUME, R_SAVE, R_DELETE, R_COUNT };
 enum {
   ACT_LAUNCH, ACT_OPEN, ACT_MOVE, ACT_TO_FOLDER, ACT_OUT_OF_FOLDER, ACT_RENAME, ACT_HIDE,
   ACT_SHOW, ACT_COLOR, ACT_DELETE_FOLDER, ACT_NEW_FOLDER, ACT_TOGGLE_HIDDEN, ACT_RESET_NAME, ACT_THEME, ACT_SAVE_THEME,
+  ACT_CATEGORY, ACT_CAT0, ACT_CAT_LAST = ACT_CAT0 + CAT_MAX - 1,   /* changer de categorie : ACT_CAT0 + CAT_... */
+  ACT_NEWCAT, ACT_NEWCAT_FOR, ACT_RENCAT, ACT_DELCAT,                 /* categories de l'utilisateur */
   ACT_VIEW, ACT_FAV, ACT_UNFAV, ACT_INFO, ACT_SEARCH, ACT_CATALOG, ACT_BOOT,
   ACT_START_MANUAL, ACT_START_PLUGIN, ACT_START_AUTOLOAD, ACT_FIRST_YES, ACT_FIRST_NO, ACT_RELINK_YES, ACT_RELINK_NO, ACT_UNINST_KEEP, ACT_UNINST_ALL, ACT_K_BOOT, ACT_K_SEND, ACT_HELP_PAY,
   /* menu rapide (touche OPTIONS) */
-  ACT_Q_RESTART, ACT_Q_CACHE, ACT_Q_QUIT, ACT_Q_STOP, ACT_STOP_YES, ACT_STOP_NO, ACT_Q_RESUME, ACT_Q_CATALOG,
+  ACT_Q_RESTART, ACT_Q_CACHE, ACT_Q_QUIT, ACT_Q_STOP, ACT_STOP_YES, ACT_STOP_NO, ACT_Q_RESUME, ACT_Q_CATALOG, ACT_Q_GALLERY,
 };
 
 typedef struct { int is_folder; int index; App *app; Node *node; } Entry;
@@ -241,7 +252,7 @@ static struct {
   int last_sel_key;
 
   int mode;
-  Choice choices[16]; int nchoices, csel, quick;   /* quick : menu rapide ouvert */
+  Choice choices[32]; int nchoices, csel, quick;   /* quick : menu rapide ouvert */
   char ctx_title[NAME_LEN];
 
   char kb_buf[NAME_LEN]; int kb_row, kb_col, kb_shift, kb_action;
@@ -555,7 +566,7 @@ static void app_dir(App *a, char *out, size_t n) {
   out[0] = 0;
   if (!a || a->kind == KIND_SYSTEM) return;
   if (a->path[0]) snprintf(out, n, "%s", a->path);
-  else if (a->kind == KIND_PS5 || a->kind == KIND_PS4 || a->kind == KIND_MEDIA) snprintf(out, n, "/user/app/%s", a->id);
+  else if ((a->flags & APPF_INSTALLED) || a->kind == KIND_PS5 || a->kind == KIND_PS4 || a->kind == KIND_MEDIA) snprintf(out, n, "/user/app/%s", a->id);
 }
 
 static time_t app_installed(App *a) {            /* date d'installation (fichiers du jeu), gardee en memoire */
@@ -587,6 +598,20 @@ static int app_tag(App *a, int f) {
   }
   return 1;
 }
+
+static const char *sec_name(int s) { return s >= SEC_USER ? S.menu.ucats[s - SEC_USER] : SEC_NAMES[s]; }
+static const char *sec_icon(int s) {              /* categorie de l'utilisateur : ses premieres lettres */
+  static const char *const ICON[SEC_USER] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙", "NS", "NS2" };
+  static char b[UCAT_MAX][16];
+  if (s < SEC_USER) return ICON[s];
+  char *o = b[s - SEC_USER];
+  const char *n = S.menu.ucats[s - SEC_USER];
+  size_t k = 0;
+  for (int c = 0; n[k] && k < 12; k++) if (((unsigned char)n[k] & 0xC0) != 0x80 && c++ == 3) break;
+  memcpy(o, n, k); o[k] = 0;
+  return o;
+}
+#define EMPTY_HINT (S.sec >= SEC_USER ? "Ajoute des jeux avec △ › Changer de catégorie." : "Lance des jeux pour remplir cette section.")
 
 /* --- Recherche (L3 / R3 ou △ › Rechercher) : jeux, homebrews, payloads, reglages --- */
 static char search_q[NAME_LEN];                  /* recherche en cours (vide : aucune) */
@@ -720,6 +745,7 @@ static void update_sections(void) {
     if (st && st->playtime) S.sec_has[SEC_TOP] = 1;
     if (menu_is_fav(&S.menu, a->id)) S.sec_has[SEC_FAV] = 1;
   }
+  for (int c = 0; c < UCAT_MAX; c++) S.sec_has[SEC_USER + c] = S.menu.ucats[c][0] != 0;   /* meme vides */
   S.sec_has[SEC_XPL] = 1;                        /* Launcher5 Xplorer : toujours la */
   S.sec_has[SEC_MODS] = 1;                       /* patchs de jeux */
 }
@@ -1308,7 +1334,8 @@ static void draw_box_contents(App *a, int w, int h) {
   }
   uint32_t cb, cl, cd, cr;
   int ca = 255;                                  /* opacite du plastique */
-  switch (hb && cs != CASE_NONE ? -1 : cs) {
+  switch (hb && cs != CASE_NONE ? -1 : IS_NX(a->kind) && cs != CASE_NONE && cs != CASE_STEEL ? -2 : cs) {
+  case -2:          cb = 0xe8ebef; cl = 0xffffff; cd = 0x98a1ac; cr = 0xffffff; break;   /* Switch : plastique clair */
   case -1:          cb = 0xc81e24; cl = 0xff8a8a; cd = 0x6e0b0e; cr = 0xffb0b0; break;
   case CASE_BLACK:  cb = 0x15171c; cl = 0x4a505c; cd = 0x050608; cr = 0x6a717e; break;
   case CASE_WHITE:  cb = 0xf1f2f4; cl = 0xffffff; cd = 0xa7aeb8; cr = 0xffffff; break;
@@ -1372,7 +1399,8 @@ static void draw_box_contents(App *a, int w, int h) {
         uint32_t col = mix_color(0x0a3a9c, 0x168fd9, t);
         fill_round(x, 0, 3, bh, 0, col, 255);
       }
-    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : shade(S.th->accent, 0.8f), 255);
+    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : IS_NX(a->kind) ? 0xe01020
+                         : shade(S.th->accent, 0.8f), 255);
     fill_round(0, bh, iw, 2, 0, a->kind == KIND_PS5 ? 0x1a1a22 : 0xffffff, a->kind == KIND_PS5 ? 60 : 200);
     uint32_t tc = a->kind == KIND_PS5 ? 0x0a0a12 : 0xffffff;
     const char *lab = a->kind == KIND_PS5 ? "PS5" : a->kind == KIND_PS4 ? "PS4" : KIND_LABEL[a->kind];
@@ -2032,7 +2060,7 @@ static void draw_topbar(void) {
   for (int k = 0; k < SEC_COUNT; k++) {
     int s = SEC_ORDER[k];
     if (!S.sec_has[s]) continue;
-    int w = text_w(S.f26, SEC_NAMES[s]);
+    int w = text_w(S.f26, sec_name(s));
     if (s == S.sec) { cur_x = total; cur_w = w; }
     total += w + 46;
   }
@@ -2050,9 +2078,9 @@ static void draw_topbar(void) {
   for (int k = 0; k < SEC_COUNT; k++) {
     int s = SEC_ORDER[k];
     if (!S.sec_has[s]) continue;
-    int w = text_w(S.f26, SEC_NAMES[s]);
+    int w = text_w(S.f26, sec_name(s));
     int on = s == S.sec;
-    draw_text(S.f26, SEC_NAMES[s], x, 52, on ? 0xffffff : 0x9aa4b5, 0, 0);
+    draw_text(S.f26, sec_name(s), x, 52, on ? 0xffffff : 0x9aa4b5, 0, 0);
     if (on) { tx = x; tw = w; }
     x += w + 46;
   }
@@ -2414,7 +2442,7 @@ static void draw_hero(Entry *e) {
   if (!e) {
     const char *msg = S.sec == SEC_HOME && S.depth ? "Ce dossier est vide" : "Rien à afficher ici";
     draw_text_a(S.f84, msg, x, y + 60, 0xffffff, 0, 1300, a);
-    draw_text_a(S.f30, search_q[0] ? "Aucun résultat  ·  ○ pour effacer la recherche" : S.sec == SEC_HOME ? "Range des jeux dedans avec △ › Ranger dans un dossier." : "Lance des jeux pour remplir cette section.",
+    draw_text_a(S.f30, search_q[0] ? "Aucun résultat  ·  ○ pour effacer la recherche" : S.sec == SEC_HOME ? "Range des jeux dedans avec △ › Ranger dans un dossier." : EMPTY_HINT,
                 x, y + 180, 0x9aa4b5, 0, 0, a);
     return;
   }
@@ -2682,9 +2710,10 @@ static int case_spine(App *a, uint32_t *body, uint32_t *band) {
   case CASE_PHOTO: { int k = case_img(a); *body = k >= 0 ? CASEIMG[k].edge : 0x1a56d6; break; }
   default: *body = 0x1a56d6; break;
   }
+  if (IS_NX(a->kind) && cs != CASE_STEEL && (cs != CASE_PHOTO || case_img(a) < 0)) *body = 0xdfe3e8;   /* plastique clair */
   if (cs == CASE_STEEL) *band = *body;
   else *band = a->kind == KIND_PS5 ? 0xf4f4f6 : a->kind == KIND_PS4 ? 0x0a3a9c
-             : a->kind == KIND_HOMEBREW ? 0xa3151a : shade(S.base->accent, 0.8f);
+             : a->kind == KIND_HOMEBREW ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : shade(S.base->accent, 0.8f);
   return 1;
 }
 
@@ -3038,7 +3067,7 @@ static void draw_flow_info(Entry *e) {
   int maxw = S.mode == MODE_THEME ? 980 : 1500;
   if (!e) {
     draw_text_a(S.f48, S.sec == SEC_HOME && S.depth ? "Ce dossier est vide" : "Rien à afficher ici", cx, FLOW_CY - 40, 0xffffff, 1, maxw, a);
-    draw_text_a(S.f26, search_q[0] ? "Aucun résultat  ·  ○ pour effacer la recherche" : S.sec == SEC_HOME ? "Range des jeux dedans avec △ › Ranger dans un dossier." : "Lance des jeux pour remplir cette section.",
+    draw_text_a(S.f26, search_q[0] ? "Aucun résultat  ·  ○ pour effacer la recherche" : S.sec == SEC_HOME ? "Range des jeux dedans avec △ › Ranger dans un dossier." : EMPTY_HINT,
                 cx, FLOW_CY + 40, 0x9aa4b5, 1, maxw, a);
     return;
   }
@@ -3264,6 +3293,8 @@ static void status_repair(void);
 static void status_poll(void);
 static void open_help(int kind);
 static void draw_catalog(void);
+static void draw_gallery(void);
+static void open_gallery(void);
 static void open_start_menu(void);
 static void first_run_autoload(void);
 static void start_mode_set(int m);
@@ -3760,9 +3791,9 @@ static void gx_build_bg(void) {
 
 /* barre d'icones du haut : une case par section */
 static void gx_toolbar(void) {
-  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙" };
   int n = 0, cw = 92, ch = 62;
   for (int k = 0; k < SEC_COUNT; k++) if (S.sec_has[SEC_ORDER[k]]) n++;
+  if (n * cw > W - 80) cw = (W - 80) / n;
   int tw = n * cw, x = (W - tw) / 2, y = 26;
   fill_round(x - 8, y - 6, tw + 16, ch + 12, 22, 0xc9ccd1, 255);
   fill_round(x - 6, y - 4, tw + 12, ch + 8, 20, 0xe4e6e9, 255);
@@ -3776,7 +3807,7 @@ static void gx_toolbar(void) {
       outline_round(cxl + 3, y + 2, cw - 6, ch - 4, 14, 2, S.base->accent, 255);
     }
     if (i) fill_round(cxl, y + 10, 2, ch - 20, 1, 0xc4c7cc, 255);
-    draw_text(strlen(ICON[s]) > 2 ? S.f22 : S.f30, ICON[s], cxl + cw / 2, y + (strlen(ICON[s]) > 2 ? 17 : 12), s == S.sec ? 0x3d4248 : 0x8a9097, 1, cw - 8);
+    draw_text(strlen(sec_icon(s)) > 2 ? S.f22 : S.f30, sec_icon(s), cxl + cw / 2, y + (strlen(sec_icon(s)) > 2 ? 17 : 12), s == S.sec ? 0x3d4248 : 0x8a9097, 1, cw - 8);
     i++;
   }
 }
@@ -3903,7 +3934,7 @@ static void draw_gx(Entry *e) {
   }
   char l1[96], l2[64];
   if (free_mb >= 0) snprintf(l1, sizeof l1, tr("%lld Go libres"), free_mb / 1024); else l1[0] = 0;
-  snprintf(l2, sizeof l2, tr("%s : %d"), tr(SEC_NAMES[S.sec]), S.nentries);
+  snprintf(l2, sizeof l2, tr("%s : %d"), tr(sec_name(S.sec)), S.nentries);
   draw_text(S.f30, l1, W / 2, 900, 0x4f5862, 1, 900);
   draw_text(S.f30, l2, W / 2, 944, 0x4f5862, 1, 900);
 }
@@ -3991,7 +4022,6 @@ static void xmb_glow(int cx, int cy, int rw, int rh, uint32_t c, int a) {
 }
 
 static void draw_xmb(Entry *e) {
-  static const char *const ICON[SEC_COUNT] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙" };
   static float wave, colx = -1, fade = 1;
   static int last_sec = -1, last_depth = -1;
   const int CX = 440, ROW = 262, XGAP = 250;      /* colonne choisie, ligne des categories */
@@ -4029,13 +4059,13 @@ static void draw_xmb(Entry *e) {
   for (int j = 0; j < nv; j++) {
     float x = CX + (j - colx) * XGAP;
     if (x < -150 || x > W + 150) continue;
-    int s = vis[j], glyph = (unsigned char)ICON[s][0] >= 0x80, on = s == S.sec;
+    int s = vis[j], glyph = (unsigned char)sec_icon(s)[0] >= 0x80, on = s == S.sec;
     float d = fabsf(j - colx), k = d < 1 ? 1 - d : 0;
     TTF_Font *f = glyph ? (k > 0.5f ? S.f84 : S.f48) : (k > 0.5f ? S.f48 : S.f30);
     if (on) xmb_glow((int)x, ROW, 120, 90, ac, (int)(150 * k));
-    draw_text_a(f, ICON[s], (int)x, ROW - TTF_FontHeight(f) / 2, 0xffffff, 1, 0, on ? 255 : 150);
+    draw_text_a(f, sec_icon(s), (int)x, ROW - TTF_FontHeight(f) / 2, 0xffffff, 1, 0, on ? 255 : 150);
   }
-  draw_text_a(S.f30, SEC_NAMES[S.sec], CX + (int)((ci - colx) * XGAP), ROW + 58, 0xffffff, 1, 420, (int)(255 * fade));
+  draw_text_a(S.f30, sec_name(S.sec), CX + (int)((ci - colx) * XGAP), ROW + 58, 0xffffff, 1, 420, (int)(255 * fade));
 
   /* contenus de la categorie, a la verticale */
   int sel = *cur_sel();
@@ -4139,8 +4169,9 @@ static void draw(void) {
     S.sec = SEC_ORDER[k];
     if (want_resume) {                           /* ... ou celle du dernier jeu lance, pret a reprendre */
       App *r = resume_app();
-      int s = !r ? -1 : r->kind == KIND_PS5 ? SEC_PS5 : r->kind == KIND_PS4 ? SEC_PS4
-            : r->kind == KIND_HOMEBREW ? SEC_HB : r->kind == KIND_MEDIA ? SEC_MEDIA : -1;
+      int s = !r ? -1 : r->forced != CAT_AUTO ? cat_sec(r->forced) : r->kind == KIND_PS5 ? SEC_PS5 : r->kind == KIND_PS4 ? SEC_PS4
+            : r->kind == KIND_HOMEBREW ? SEC_HB : r->kind == KIND_MEDIA ? SEC_MEDIA
+            : r->kind == KIND_SWITCH ? SEC_NX : r->kind == KIND_SWITCH2 ? SEC_NX2 : -1;
       if (s >= 0 && S.sec_has[s]) S.sec = s; else want_resume = 0;
     }
   }
@@ -4219,6 +4250,7 @@ overlays:
   if (S.mode == MODE_INFO) draw_info();
   if (S.mode == MODE_HELP) draw_help();
   if (S.mode == MODE_CATALOG) draw_catalog();
+  if (S.mode == MODE_GALLERY) draw_gallery();
   if (S.mode == MODE_THEME) draw_theme_editor();
   if (S.mode == MODE_KEYBOARD) draw_keyboard();
   draw_launching();
@@ -4232,7 +4264,7 @@ overlays:
 /* Actions                                                             */
 /* ------------------------------------------------------------------ */
 static void add_choice(const char *label, int action) {
-  if (S.nchoices >= 16) return;
+  if (S.nchoices >= 32) return;
   snprintf(S.choices[S.nchoices].label, sizeof S.choices[0].label, "%s", label);
   S.choices[S.nchoices++].action = action;
 }
@@ -4667,6 +4699,7 @@ static void open_context(void) {
     if (e->app->kind != KIND_SYSTEM) {
       int fav = menu_is_fav(&S.menu, e->app->id);
       add_choice(fav ? "★ Retirer des favoris" : "★ Ajouter aux favoris", fav ? ACT_UNFAV : ACT_FAV);
+      if (e->app->kind != KIND_PAYLOAD) add_choice("Changer de catégorie…", ACT_CATEGORY);
     }
     if (e->app->kind == KIND_PAYLOAD) {
       if (boot_index(e->app) >= 0 || !pay_incompatible(e->app))
@@ -4679,6 +4712,11 @@ static void open_context(void) {
     snprintf(S.ctx_title, sizeof S.ctx_title, "Options");
   }
   if (S.sec == SEC_HOME) add_choice("+ Nouveau dossier ici", ACT_NEW_FOLDER);
+  if (S.sec >= SEC_USER) {
+    add_choice("Renommer cette catégorie", ACT_RENCAT);
+    add_choice("Supprimer cette catégorie (garde ses jeux)", ACT_DELCAT);
+  }
+  if (S.sec != SEC_HOME && S.sec != SEC_PAYLOAD) add_choice("+ Nouvelle catégorie…", ACT_NEWCAT);
   add_choice("Rechercher…", ACT_SEARCH);
   if (S.sec == SEC_PAYLOAD) add_choice("Catalogue de payloads…", ACT_CATALOG);
   {
@@ -4689,6 +4727,69 @@ static void open_context(void) {
   add_choice("Personnaliser le thème…", ACT_THEME);
   add_choice(S.show_hidden ? "Cacher les éléments masqués" : "Voir les éléments masqués", ACT_TOGGLE_HIDDEN);
   S.mode = MODE_CONTEXT;
+}
+
+/* △ › Changer de catégorie : le jeu ou l'application passe dans la section choisie */
+static char cat_id[ID_LEN];
+static void open_category(App *a) {
+  snprintf(cat_id, sizeof cat_id, "%s", a->id);
+  S.nchoices = 0; S.csel = 0; S.quick = 0;
+  snprintf(S.ctx_title, sizeof S.ctx_title, tr("Ranger « %s » dans…"), menu_display_name(&S.menu, a));
+  int in = 0;
+  for (int c = CAT_AUTO + 1; c < CAT_MAX; c++) in += sec_match(cat_sec(c), a);
+  for (int k = CAT_AUTO + 1; k < CAT_MAX; k++) {
+    int c = k <= UCAT_MAX ? CAT_COUNT + k - 1 : k - UCAT_MAX;   /* les siennes d'abord */
+    if (c >= CAT_COUNT && !S.menu.ucats[c - CAT_COUNT][0]) continue;
+    if (in != 1 || !sec_match(cat_sec(c), a)) add_choice(sec_name(cat_sec(c)), ACT_CAT0 + c);   /* pas celle ou il est deja */
+  }
+  add_choice("+ Nouvelle catégorie…", ACT_NEWCAT_FOR);
+  if (a->forced != CAT_AUTO) add_choice("Catégorie d'origine", ACT_CAT0 + CAT_AUTO);
+  S.mode = MODE_CONTEXT;
+}
+
+static void set_category(int cat) {
+  App *a = menu_find_app(&S.menu, cat_id);
+  if (!a) return;
+  menu_set_cat(&S.menu, cat_id, cat);
+  drop_tiles(a);                                 /* boitier et bandeau de la nouvelle categorie */
+  save();
+  if (cat == CAT_AUTO) { toast("Remis dans sa catégorie d'origine"); return; }
+  char msg[200];
+  snprintf(msg, sizeof msg, tr("« %s » rangé dans %s"), menu_display_name(&S.menu, a), tr(sec_name(cat_sec(cat))));
+  toast(msg);
+}
+
+/* Categories creees par l'utilisateur : une section de plus, avec le nom qu'il veut */
+static void user_cat_named(const char *s) {
+  char name[41];
+  size_t l = strlen(s) < sizeof name ? strlen(s) : sizeof name - 1;
+  while (l && ((unsigned char)s[l] & 0xC0) == 0x80) l--;   /* pas de lettre coupee en deux */
+  memcpy(name, s, l); name[l] = 0;
+  if (S.kb_action == ACT_RENCAT) {
+    if (S.sec >= SEC_USER) { snprintf(S.menu.ucats[S.sec - SEC_USER], NAME_LEN, "%s", name); S.tab_w = 0; save(); }
+    return;
+  }
+  int c = menu_new_cat(&S.menu, name);
+  if (c < 0) { toast("8 catégories au maximum : supprime-en une d'abord"); return; }
+  if (S.kb_action == ACT_NEWCAT_FOR) { set_category(c); return; }
+  save();
+  S.sec = cat_sec(c);
+  S.scroll = 0;
+  toast("Catégorie créée  ·  ajoute des jeux avec △ › Changer de catégorie");
+}
+
+static void user_cat_delete(void) {
+  if (S.sec < SEC_USER) return;
+  int c = CAT_COUNT + S.sec - SEC_USER;
+  for (int i = 0; i < S.menu.napps; i++) if (S.menu.apps[i].forced == c) drop_tiles(&S.menu.apps[i]);
+  menu_del_cat(&S.menu, c);
+  save();
+  update_sections();
+  int k = 0;
+  while (k < SEC_COUNT - 1 && !S.sec_has[SEC_ORDER[k]]) k++;
+  S.sec = SEC_ORDER[k];
+  S.scroll = (float)*cur_sel();
+  toast("Catégorie supprimée, ses jeux sont revenus à leur place");
 }
 
 static void open_keyboard(const char *title, const char *initial, int action) {
@@ -4978,6 +5079,7 @@ static void open_quick(void) {
     snprintf(lbl, sizeof lbl, "▶  %s : %s", tr("Reprendre"), menu_display_name(&S.menu, r));
     add_choice(lbl, ACT_Q_RESUME);
   }
+  add_choice("Galerie de thèmes", ACT_Q_GALLERY);
   add_choice("Catalogue de payloads", ACT_Q_CATALOG);
   add_choice("Aide : payloads et démarrage", ACT_HELP_PAY);
   add_choice("Relancer le launcher", ACT_Q_RESTART);
@@ -5058,6 +5160,7 @@ static void quick_action(int act) {
     break;
   case ACT_Q_CACHE: quick_clear_cache(); break;
   case ACT_Q_RESUME: { App *a = resume_app(); if (a) launch(a); break; }
+  case ACT_Q_GALLERY: open_gallery(); break;
   case ACT_Q_CATALOG: open_catalog(); break;
   case ACT_HELP_PAY: open_help(1); break;
   case ACT_Q_QUIT: { App *a = menu_find_app(&S.menu, "sys:home"); if (a) launch(a); break; }   /* comme dans les Parametres */
@@ -5076,6 +5179,7 @@ static void do_action(int act) {
   Entry *e = selected();
   S.mode = MODE_BROWSE;
   if (S.quick) { S.quick = 0; quick_action(act); return; }
+  if (act >= ACT_CAT0 && act <= ACT_CAT_LAST) { set_category(act - ACT_CAT0); return; }
   switch (act) {
   case ACT_LAUNCH: if (e && !e->is_folder) launch(e->app); break;
   case ACT_OPEN:
@@ -5083,6 +5187,7 @@ static void do_action(int act) {
     break;
   case ACT_MOVE: if (e && S.sec == SEC_HOME) S.mode = MODE_MOVE; break;
   case ACT_TO_FOLDER: open_pick_folder(); break;
+  case ACT_CATEGORY: if (e && !e->is_folder) open_category(e->app); break;
   case ACT_OUT_OF_FOLDER:
     if (e && S.depth) {
       Node *parent = &S.menu.root;
@@ -5129,6 +5234,9 @@ static void do_action(int act) {
       toast("Dossier supprimé, son contenu est revenu ici");
     }
     break;
+  case ACT_NEWCAT: case ACT_NEWCAT_FOR: open_keyboard("Nom de la nouvelle catégorie", "", act); break;
+  case ACT_RENCAT: if (S.sec >= SEC_USER) open_keyboard("Nom de la catégorie", sec_name(S.sec), ACT_RENCAT); break;
+  case ACT_DELCAT: user_cat_delete(); break;
   case ACT_NEW_FOLDER: open_keyboard("Nom du nouveau dossier", "", ACT_NEW_FOLDER); break;
   case ACT_TOGGLE_HIDDEN: S.show_hidden = !S.show_hidden; break;
   case ACT_THEME: open_theme_editor(); break;
@@ -5184,6 +5292,7 @@ static void keyboard_done(int ok) {
     return;
   }
   if (!*s) { toast("Nom vide : rien n'a été changé"); return; }
+  if (S.kb_action == ACT_NEWCAT || S.kb_action == ACT_NEWCAT_FOR || S.kb_action == ACT_RENCAT) { user_cat_named(s); return; }
   Entry *e = selected();
   static int next = 0;
   if (S.kb_action == ACT_SAVE_THEME) { theme_saved_as(s); return; }
@@ -5437,10 +5546,10 @@ static void theme_row_change(int d) {
   case R_BG:
     t->bg_mode = cyc(t->bg_mode, d, BG_COUNT);
     if (t->bg_mode == BG_IMAGE && !t->wallpaper[0] && S.nwalls) snprintf(t->wallpaper, sizeof t->wallpaper, "%s", S.walls[0]);
-    if (t->bg_mode == BG_IMAGE && !S.nwalls) toast("Copie tes images dans /data/launcher5/fonds");
+    if (t->bg_mode == BG_IMAGE && !S.nwalls) toast("Prends un fond dans Paramètres › Galerie de thèmes");
     break;
   case R_WALL: {
-    if (!S.nwalls) { toast("Copie tes images dans /data/launcher5/fonds"); return; }
+    if (!S.nwalls) { toast("Prends un fond dans Paramètres › Galerie de thèmes"); return; }
     int i = -1;
     for (int k = 0; k < S.nwalls; k++) if (!strcmp(S.walls[k], t->wallpaper)) i = k;
     i = i < 0 ? 0 : cyc(i, d, S.nwalls);
@@ -6767,6 +6876,14 @@ static int starter_prepare(void) {
   if (!got[ST_KSTUFF] && !starter_local(KS_ALT, "kstuff", &want[ST_KSTUFF])) got[ST_KSTUFF] = 1;
   if (!got[ST_SHADOW] && !starter_local(CAT_NAMES[ST_SHADOW], "shadowmount", &want[ST_SHADOW])) got[ST_SHADOW] = 1;
 
+  /* kstuff-lite n'est qu'un secours : marque, pour passer a kstuff-ng des que possible */
+  snprintf(dir, sizeof dir, "%s/cache/kstuff_secours", plat_data_dir());
+  if (got[ST_KSTUFF] && strcasecmp(want[ST_KSTUFF].name, "kstuff-ng")) {
+    FILE *sf = fopen(dir, "w");
+    if (sf) { fprintf(sf, "%s\n", want[ST_KSTUFF].name); fclose(sf); }
+  } else remove(dir);
+  snprintf(dir, sizeof dir, "%s/cache", plat_data_dir());
+
   /* liste « Au demarrage » : kstuff en premier, puis la liste actuelle, puis les monteurs */
   char lp[PATH_LEN], tp[PATH_LEN + 8];
   snprintf(lp, sizeof lp, "%s/autostart.json", plat_data_dir());
@@ -6955,6 +7072,77 @@ static void pcat_free(PCat *it, int n) {
   free(it);
 }
 
+/* kstuff au demarrage : toujours la derniere version de kstuff-ng. Verifie une fois par jour
+   (avec les mises a jour automatiques) ; le fichier est remplace sur la console et part au
+   prochain allumage, jamais tout de suite. Un autre kstuff choisi a la main n'est pas touche,
+   sauf kstuff-lite mis en secours par Launcher5 (premier lancement sans Internet). */
+#define KS_NAME "kstuff-ng"
+static int ks_auto, ks_swap;
+
+static int ks_in_boot(int *ng) {                 /* un kstuff dans la liste ; *ng : c'est kstuff-ng */
+  if (nboot < 0) boot_load();
+  int any = 0;
+  *ng = 0;
+  for (int i = 0; i < nboot; i++) {
+    if (!name_has(BOOTL[i], "kstuff")) continue;
+    any = 1;
+    if (!strcasecmp(BOOTL[i], KS_NAME)) *ng = 1;
+  }
+  return any;
+}
+
+static void ks_replace(void) {                   /* le kstuff de secours laisse sa place (un seul kstuff) */
+  int ng;
+  char p[PATH_LEN];
+  ks_swap = 0;
+  ks_in_boot(&ng);
+  for (int i = 0; i < nboot; i++) {
+    if (!name_has(BOOTL[i], "kstuff") || !strcasecmp(BOOTL[i], KS_NAME)) continue;
+    plat_log("au demarrage : %s (secours) remplace par " KS_NAME, BOOTL[i]);
+    if (!ng) { snprintf(BOOTL[i], NAME_LEN, "%s", KS_NAME); ng = 1; continue; }
+    memmove(BOOTL[i], BOOTL[i + 1], (size_t)(nboot - i - 1) * NAME_LEN);
+    nboot--; i--;
+  }
+  up_path(p, sizeof p, "cache/kstuff_secours");
+  remove(p);
+}
+
+static void ks_boot(void) {                      /* a l'ouverture */
+  char p[PATH_LEN];
+  int ng;
+  up_path(p, sizeof p, "cache/kstuff_check");
+  if (!S.menu.auto_update || recent_file(p, 1) || !ks_in_boot(&ng)) return;
+  up_path(p, sizeof p, "cache/kstuff_secours");
+  if (!ng && access(p, F_OK)) return;            /* choisi a la main : on n'y touche pas */
+  ks_auto = 1;
+  pcat_fetch();
+}
+
+static void ks_check(void) {                     /* la liste en ligne vient d'arriver */
+  char p[PATH_LEN];
+  int ng;
+  ks_auto = 0;
+  if (PCT.offline || PCT.job) return;
+  for (int i = 0; i < PCT.n; i++) {
+    PCat *c = &PCT.it[i];
+    if (strcasecmp(c->name, KS_NAME)) continue;
+    up_path(p, sizeof p, "cache/kstuff_check");
+    FILE *f = fopen(p, "w");
+    if (f) { fprintf(f, "%s\n", c->ver); fclose(f); }
+    if (!ks_in_boot(&ng)) return;
+    App *a = boot_resolve(KS_NAME);
+    ks_swap = !ng;
+    if (a && a->ver[0] && ver_cmp(c->ver, a->ver) <= 0) {
+      plat_log("kstuff-ng : a jour (%s)", a->ver);
+      if (ks_swap) { ks_replace(); boot_save(); }
+      return;
+    }
+    plat_log("kstuff-ng : %s -> %s", a && a->ver[0] ? a->ver : "version inconnue", c->ver);
+    pcat_install(i);
+    return;
+  }
+}
+
 /* resultats des fils, dans le fil de l'ecran */
 static void pcat_poll(void) {
   if (SDL_AtomicGet(&PCT.ready)) {
@@ -6965,6 +7153,7 @@ static void pcat_poll(void) {
       PCT.state = 2; PCT.loaded_at = SDL_GetTicks();
       if (PCT.sel >= PCT.n) PCT.sel = PCT.n - 1;
       payload_icons_reset();                     /* icones de la nouvelle liste */
+      if (ks_auto) ks_check();
     } else PCT.state = 3;
     PCT.next = NULL; PCT.next_n = 0;
   }
@@ -6992,6 +7181,7 @@ static void pcat_poll(void) {
         drop_tiles(a);
       }
       if (PCT.job_idx < PCT.n) boot_follow(&PCT.it[PCT.job_idx]);
+      if (ks_swap) ks_replace();
       boot_refresh();                            /* la liste au demarrage suit la nouvelle version */
       double ms = (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency();
       if (ms > 30) plat_log("lenteur : fin d'installation en %.0f ms", ms);
@@ -6999,7 +7189,10 @@ static void pcat_poll(void) {
       snprintf(msg, sizeof msg, tr("« %s » installé  ·  empreinte vérifiée"), PCT.job_idx < PCT.n ? PCT.it[PCT.job_idx].name : "");
       toast(msg);
       sfx(SFX_OK);
-    } else { toast(PCT.job_msg[0] ? PCT.job_msg : "Installation impossible"); sfx(SFX_ERROR); }
+    } else {
+      if (ks_swap) ks_swap = 0;                  /* le secours reste en place */
+      toast(PCT.job_msg[0] ? PCT.job_msg : "Installation impossible"); sfx(SFX_ERROR);
+    }
   }
 }
 
@@ -7110,6 +7303,271 @@ static void draw_catalog(void) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Galerie : themes complets et fonds d'ecran 4K a telecharger depuis   */
+/* la console. La liste est dans galerie/ du depot Launcher5-covers ;   */
+/* chaque image est verifiee par son empreinte avant d'etre gardee.     */
+/* ------------------------------------------------------------------ */
+#define GAL_COLS 3
+#define GAL_ROWS 2
+#define GAL_MAX 200
+enum { GC_ALL, GC_NATURE, GC_SPACE, GC_NEON, GC_ABSTRACT, GC_COUNT };
+static const char *const GC_NAMES[GC_COUNT] = { "Tous", "Nature", "Cosmos", "Néon", "Abstrait" };
+static const char *const GC_KEYS[GC_COUNT] = { "", "nature", "espace", "neon", "abstrait" };
+typedef struct {
+  char id[40], name[48], sha[72];
+  int cat, tried;
+  SDL_atomic_t got;                              /* miniature sur le disque */
+  json_t *theme;
+  SDL_Texture *tex;
+} GalItem;
+static struct {
+  GalItem *it; int n;
+  SDL_atomic_t state;                            /* 0 rien, 1 chargement, 2 pret, 3 erreur */
+  SDL_atomic_t job;                              /* 0 rien, 1 en cours, 2 fini, 3 rate */
+  int job_idx, job_full, cat, sel, top, offline;
+} GAL;
+
+static const char *gal_url(void) {               /* L5_GALLERY_URL : galerie locale pour les essais */
+  const char *e = getenv("L5_GALLERY_URL");
+  return e && *e ? e : "https://raw.githubusercontent.com/cedsaill3/Launcher5-covers/main/galerie/";
+}
+static int gal_id_ok(const char *s) {            /* sert de nom de fichier : lettres, chiffres et tirets */
+  if (!s || !*s || strlen(s) >= 40) return 0;
+  for (; *s; s++) if (!islower((unsigned char)*s) && !isdigit((unsigned char)*s) && *s != '-') return 0;
+  return 1;
+}
+static void gal_wall_name(const GalItem *g, char *out, size_t n) { snprintf(out, n, "galerie-%s.jpg", g->id); }
+static void gal_thumb(const GalItem *g, char *out, size_t n) { snprintf(out, n, "%s/cache/galerie-%s.jpg", plat_data_dir(), g->id); }
+
+static int gal_write(const char *path, const void *d, size_t n) {   /* jamais de fichier a moitie ecrit */
+  char tmp[PATH_LEN + 200];
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  FILE *f = fopen(tmp, "wb");
+  if (!f) return -1;
+  size_t w = fwrite(d, 1, n, f);
+  if (fclose(f) || w != n || rename(tmp, path)) { remove(tmp); return -1; }
+  return 0;
+}
+
+static volatile long gal_code;                   /* reponse du serveur (0 : pas de reseau) */
+static int gal_thread(void *u) {
+  (void)u;
+  char path[PATH_LEN], url[600];
+  data_path(path, sizeof path, "cache/galerie.json");
+  snprintf(url, sizeof url, "%sindex.json", gal_url());
+  unsigned char *d = NULL; size_t n = 0;
+  json_error_t err;
+  json_t *j = NULL;
+  long code = plat_https_get(url, &d, &n, 2 << 20);
+  gal_code = code;
+  if (code == 200) {
+    j = json_loadb((char *)d, n, 0, &err);
+    if (j) gal_write(path, d, n);
+    free(d);
+  }
+  GAL.offline = !j;
+  if (!j) j = json_load_file(path, 0, &err);     /* hors ligne : derniere liste connue */
+  json_t *arr = json_object_get(j, "themes"), *v;
+  size_t i;
+  GalItem *it = calloc(GAL_MAX, sizeof *it);
+  int cnt = 0;
+  if (it) json_array_foreach(arr, i, v) {
+    if (cnt >= GAL_MAX) break;
+    GalItem *g = &it[cnt];
+    const char *id = json_string_value(json_object_get(v, "id")), *sha = json_string_value(json_object_get(v, "sha"));
+    const char *nm = json_string_value(json_object_get(v, i18n_lang() == L_FR ? "nom" : "name"));
+    const char *cat = json_string_value(json_object_get(v, "categorie"));
+    if (!gal_id_ok(id) || !sha || !nm || !json_is_object(json_object_get(v, "theme"))) continue;
+    snprintf(g->id, sizeof g->id, "%s", id);
+    snprintf(g->name, sizeof g->name, "%s", nm);
+    snprintf(g->sha, sizeof g->sha, "%s", sha);
+    for (int c = 1; c < GC_COUNT; c++) if (cat && !strcmp(cat, GC_KEYS[c])) g->cat = c;
+    g->theme = json_deep_copy(json_object_get(v, "theme"));
+    cnt++;
+  }
+  if (j) json_decref(j);
+  if (!cnt) { free(it); SDL_AtomicSet(&GAL.state, 3); return 0; }
+  GAL.it = it; GAL.n = cnt;
+  SDL_AtomicSet(&GAL.state, 2);
+  for (int k = 0; k < cnt; k++) {                /* miniatures, gardees d'une fois sur l'autre */
+    char t[PATH_LEN];
+    gal_thumb(&it[k], t, sizeof t);
+    if (access(t, R_OK)) {
+      snprintf(url, sizeof url, "%smini/%s.jpg", gal_url(), it[k].id);
+      if (plat_https_get(url, &d, &n, 1 << 20) != 200) continue;
+      gal_write(t, d, n);
+      free(d);
+    }
+    SDL_AtomicSet(&it[k].got, 1);
+  }
+  return 0;
+}
+
+static void open_gallery(void) {
+  S.mode = MODE_GALLERY;
+  int st = SDL_AtomicGet(&GAL.state);
+  if (st == 1 || st == 2) return;
+  SDL_AtomicSet(&GAL.state, 1);
+  SDL_Thread *t = SDL_CreateThread(gal_thread, "l5galerie", NULL);
+  if (t) SDL_DetachThread(t); else SDL_AtomicSet(&GAL.state, 3);
+}
+
+static int gal_visible(int *out) {               /* elements de la categorie choisie */
+  int n = 0;
+  if (SDL_AtomicGet(&GAL.state) == 2)
+    for (int i = 0; i < GAL.n; i++) if (GAL.cat == GC_ALL || GAL.it[i].cat == GAL.cat) out[n++] = i;
+  return n;
+}
+
+static int gal_job_thread(void *u) {             /* image 4K : telechargee une seule fois */
+  GalItem *g = u;
+  char url[600], name[THEME_FILE_LEN], dir[PATH_LEN], path[PATH_LEN + THEME_FILE_LEN], hex[65];
+  unsigned char *d; size_t n;
+  gal_wall_name(g, name, sizeof name);
+  data_path(dir, sizeof dir, "fonds");
+  mkdir(dir, 0755);
+  snprintf(path, sizeof path, "%s/%s", dir, name);
+  snprintf(url, sizeof url, "%sfonds/%s.jpg", gal_url(), g->id);
+  int ok = 0;
+  if (plat_https_get(url, &d, &n, 16 << 20) == 200) {
+    sha256_hex(d, n, hex);
+    if (strcmp(hex, g->sha)) plat_log("galerie : empreinte incorrecte pour %s, image refusee", g->id);
+    else ok = !gal_write(path, d, n);
+    free(d);
+  }
+  plat_log("galerie : %s %s", g->id, ok ? "telecharge" : "echec");
+  SDL_AtomicSet(&GAL.job, ok ? 2 : 3);
+  return 0;
+}
+
+static int gal_has(const GalItem *g) {
+  char name[THEME_FILE_LEN], path[PATH_LEN + THEME_FILE_LEN];
+  gal_wall_name(g, name, sizeof name);
+  snprintf(path, sizeof path, "%s/fonds/%s", plat_data_dir(), name);
+  return !access(path, R_OK);
+}
+
+static void gal_apply(GalItem *g, int full) {
+  Theme t = S.cur;
+  char msg[200];
+  if (full) {                                    /* theme complet : range aussi dans le Studio Theme */
+    char dir[PATH_LEN], path[PATH_LEN + 80];
+    data_path(dir, sizeof dir, "themes");
+    mkdir(dir, 0755);
+    snprintf(path, sizeof path, "%s/galerie-%s.json", dir, g->id);
+    json_object_set_new(g->theme, "nom", json_string(g->name));
+    if (json_dump_file(g->theme, path, JSON_INDENT(2) | JSON_PRESERVE_ORDER) || theme_load(path, &t)) {
+      toast("⚠ Impossible d'enregistrer le thème");
+      return;
+    }
+    presets_dirty = 1;
+    if (S.cur.music[0]) { snprintf(t.music, sizeof t.music, "%s", S.cur.music); t.volume = S.cur.volume; }   /* ta musique te suit */
+    t.sfx = S.cur.sfx;
+    snprintf(msg, sizeof msg, tr("Thème « %s » appliqué"), g->name);
+  } else {                                       /* seulement l'image, le reste du theme ne change pas */
+    if (!strstr(t.name, tr(" perso"))) snprintf(t.name, sizeof t.name, "%.36s%s", tr(S.cur.name), tr(" perso"));
+    snprintf(msg, sizeof msg, tr("Fond « %s » appliqué"), g->name);
+  }
+  t.bg_mode = BG_IMAGE;
+  gal_wall_name(g, t.wallpaper, sizeof t.wallpaper);
+  apply_theme(&t);
+  toast(msg);
+}
+
+static void gal_choose(int full) {
+  static int vis[GAL_MAX];
+  int n = gal_visible(vis);
+  if (GAL.sel >= n || SDL_AtomicGet(&GAL.job)) return;
+  GalItem *g = &GAL.it[vis[GAL.sel]];
+  if (gal_has(g)) { gal_apply(g, full); return; }
+  GAL.job_idx = vis[GAL.sel]; GAL.job_full = full;
+  SDL_AtomicSet(&GAL.job, 1);
+  SDL_Thread *t = SDL_CreateThread(gal_job_thread, "l5fond", g);
+  if (t) SDL_DetachThread(t); else SDL_AtomicSet(&GAL.job, 3);
+}
+
+static void gal_poll(void) {                     /* a chaque image : telechargement fini */
+  int j = SDL_AtomicGet(&GAL.job);
+  if (j < 2) return;
+  SDL_AtomicSet(&GAL.job, 0);
+  if (j == 3) toast("Téléchargement interrompu");
+  else if (S.mode != MODE_THEME) gal_apply(&GAL.it[GAL.job_idx], GAL.job_full);
+}
+
+static void gallery_input(int in) {
+  static int vis[GAL_MAX];
+  int n = gal_visible(vis);
+  switch (in) {
+  case IN_LEFT: if (GAL.sel > 0) GAL.sel--; break;
+  case IN_RIGHT: if (GAL.sel < n - 1) GAL.sel++; break;
+  case IN_UP: if (GAL.sel >= GAL_COLS) GAL.sel -= GAL_COLS; break;
+  case IN_DOWN:
+    if (GAL.sel + GAL_COLS < n) GAL.sel += GAL_COLS;
+    else if (GAL.sel / GAL_COLS < (n - 1) / GAL_COLS) GAL.sel = n - 1;
+    break;
+  case IN_L1: case IN_R1: GAL.cat = (GAL.cat + (in == IN_L1 ? GC_COUNT - 1 : 1)) % GC_COUNT; GAL.sel = GAL.top = 0; break;
+  case IN_OK: gal_choose(1); break;
+  case IN_MOVE: gal_choose(0); break;
+  case IN_BACK: case IN_MENU: S.mode = MODE_BROWSE; break;
+  }
+}
+
+static void draw_gallery(void) {
+  static int vis[GAL_MAX];
+  int px = 90, py = 40, pw = W - 180, ph = H - 80;
+  glass_panel(px, py, pw, ph);
+  draw_text(S.f48, "Galerie de thèmes", px + 54, py + 30, 0xffffff, 0, pw - 100);
+  int st = SDL_AtomicGet(&GAL.state), n = gal_visible(vis);
+  int x = px + pw - 54;                          /* categories, a droite du titre */
+  for (int c = GC_COUNT - 1; c >= 0; c--) {
+    int w = text_w(S.f22, tr(GC_NAMES[c])) + 40, on = c == GAL.cat;
+    x -= w;
+    fill_round(x, py + 42, w, 42, 21, on ? S.th->accent : 0xffffff, on ? 255 : 26);
+    draw_text(S.f22, GC_NAMES[c], x + w / 2, py + 49, on ? 0x0a0a12 : 0xc9d1dc, 1, 0);
+    x -= 10;
+  }
+  draw_text(S.f22, "✕  Thème complet      □  Fond d'écran seul      L1 R1  Catégories      ○  Fermer", px + 54, py + ph - 52, 0x9aa4b5, 0, 0);
+  if (st == 2 && GAL.offline) draw_text(S.f22, "Hors ligne", px + pw - 54, py + ph - 52, 0xffc53d, 2, 0);
+  if (st != 2) {
+    draw_text(S.f36, st == 3 ? (gal_code ? "La galerie n'est pas disponible pour le moment" : "Pas d'accès à Internet") : "Chargement de la galerie…", W / 2, H / 2 - 20, 0xffffff, 1, pw - 100);
+    return;
+  }
+  int cw = 520, ch = 292, gap = 36, rh = ch + 66, x0 = px + (pw - GAL_COLS * cw - (GAL_COLS - 1) * gap) / 2, y0 = py + 116;
+  int row = GAL.sel / GAL_COLS;
+  if (row < GAL.top) GAL.top = row;
+  if (row >= GAL.top + GAL_ROWS) GAL.top = row - GAL_ROWS + 1;
+  int loads = 0;
+  for (int k = GAL.top * GAL_COLS; k < n && k < (GAL.top + GAL_ROWS) * GAL_COLS; k++) {
+    GalItem *g = &GAL.it[vis[k]];
+    int cx = x0 + (k % GAL_COLS) * (cw + gap), cy = y0 + (k / GAL_COLS - GAL.top) * rh, on = k == GAL.sel;
+    char used[THEME_FILE_LEN];
+    gal_wall_name(g, used, sizeof used);
+    int cur = S.cur.bg_mode == BG_IMAGE && !strcmp(S.cur.wallpaper, used);
+    if (!g->tex && !g->tried && SDL_AtomicGet(&g->got) && !loads) {   /* une miniature par image : jamais d'a-coup */
+      char p[PATH_LEN];
+      gal_thumb(g, p, sizeof p);
+      g->tex = load_tex(p);
+      g->tried = 1; loads++;
+    }
+    if (on && !S.lite) glow(cx + cw / 2, cy + ch / 2, cw * 2 / 3, S.th->accent, 90);
+    SDL_Rect d = { cx, cy, cw, ch };
+    if (g->tex) SDL_RenderCopy(S.r, g->tex, NULL, &d);
+    else { fill_round(cx, cy, cw, ch, 0, 0x141a26, 255); draw_text(S.f36, "…", cx + cw / 2, cy + ch / 2 - 30, 0x9aa4b5, 1, 0); }
+    if (on) outline_round(cx - 5, cy - 5, cw + 10, ch + 10, 8, 5, S.th->accent, 255);
+    else outline_round(cx, cy, cw, ch, 0, 1, 0xffffff, 50);
+    draw_text(S.f26, g->name, cx + 4, cy + ch + 12, on ? 0xffffff : 0xc9d1dc, 0, cw - 190);
+    const char *lab = SDL_AtomicGet(&GAL.job) && GAL.job_idx == vis[k] ? "Téléchargement…" : cur ? "Utilisé" : gal_has(g) ? "Installé" : NULL;
+    if (lab) draw_text(S.f22, lab, cx + cw - 4, cy + ch + 15, cur ? 0x2ecc71 : 0xffc53d, 2, 180);
+  }
+  int rows = (n + GAL_COLS - 1) / GAL_COLS;
+  if (rows > GAL_ROWS) {                         /* barre de defilement */
+    int bh = GAL_ROWS * rh - 66, kh = bh * GAL_ROWS / rows, ky = y0 + (bh - kh) * GAL.top / (rows - GAL_ROWS);
+    fill_round(px + pw - 26, y0, 6, bh, 3, 0xffffff, 40);
+    fill_round(px + pw - 26, ky, 6, kh, 3, S.th->accent, 220);
+  }
+}
+
 static void up_install(void) {
   char path[PATH_LEN];
   up_path(path, sizeof path, "launcher5.elf");
@@ -7199,7 +7657,7 @@ static void up_poll(void) {
 /* ------------------------------------------------------------------ */
 /* Menu Parametres : une vraie liste de reglages + une carte d'infos    */
 /* ------------------------------------------------------------------ */
-enum { SR_STATUS, SR_THEME, SR_VIEW, SR_SCROLL, SR_LOOP, SR_COVERS, SR_ONLINE, SR_SAVER, SR_SFX, SR_SFXPACK, SR_BOOT, SR_RETURN, SR_FOLDERS, SR_HIDDEN, SR_HIDEIP,
+enum { SR_STATUS, SR_THEME, SR_GALLERY, SR_VIEW, SR_SCROLL, SR_LOOP, SR_COVERS, SR_ONLINE, SR_SAVER, SR_SFX, SR_SFXPACK, SR_BOOT, SR_RETURN, SR_FOLDERS, SR_HIDDEN, SR_HIDEIP,
        SR_AUTOSTART, SR_AUTOUPD, SR_UPDATE, SR_CONTROLS, SR_QUIT, SR_UNINSTALL, SR_COUNT };
 static int autostart_state(void);
 static int as_cached;
@@ -7244,6 +7702,7 @@ static void settings_change(int d, int activate) {
       apply_theme(&t);
     }
     break;
+  case SR_GALLERY: if (activate) open_gallery(); break;
   case SR_VIEW: set_view(S.menu.view + (d ? d : 1)); break;
   case SR_SCROLL: S.menu.scroll_style = ((S.menu.scroll_style + (d ? d : 1)) % 4 + 4) % 4; save(); break;
   case SR_LOOP: S.menu.flow_loop = !S.menu.flow_loop; save(); break;
@@ -8111,15 +8570,16 @@ static void draw_view_preview(int cx, int cy, int cw, int ch) {
 }
 
 static void draw_settings(void) {
-  static const char *ICON[SR_COUNT] = { "✓", "◐", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖" };
+  static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖" };
   static const char *LABEL[SR_COUNT] = {
-    "État de la console", "Thème", "Affichage des jeux", "Défilement des jaquettes", "Cover Flow infini", "Jaquettes", "Jaquettes officielles", "Économiseur d'écran", "Sons d'interface", "Style des sons", "Son de démarrage",
+    "État de la console", "Thème", "Galerie de thèmes", "Affichage des jeux", "Défilement des jaquettes", "Cover Flow infini", "Jaquettes", "Jaquettes officielles", "Économiseur d'écran", "Sons d'interface", "Style des sons", "Son de démarrage",
     "Retour automatique", "Section Mes dossiers", "Éléments masqués", "Masquer l'IP", "Démarrage de Launcher5", "Mises à jour automatiques", "Mettre à jour",
     "Commandes de la manette", "Quitter vers l'accueil PS5", "Désinstaller Launcher5",
   };
   static const char *HELP[SR_COUNT] = {
     "✕ vérifie kstuff, ShadowMount, le démarrage  ·  et répare tout",
     "◀ ▶ change de thème  ·  ✕ ouvre le Studio Thème",
+    "Thèmes complets et fonds d'écran 4K à télécharger",
     "Cover Flow, Grille ou Carrousel  ·  aperçu à droite",
     "Normal, Doux, Rapide ou Élastique (petit rebond à l'arrivée)",
     "Après le dernier jeu, on repart au premier, sans fin",
@@ -9443,6 +9903,7 @@ static void handle_inner(int in) {
     if (settings_input(in)) return;
     if (in == IN_MENU || in == IN_START || in == IN_MOVE) return;
   }
+  if (S.mode == MODE_GALLERY) { gallery_input(in); return; }
   if (S.mode == MODE_CATALOG) { catalog_input(in); return; }   /* avant la navigation normale */
   if (S.mode == MODE_THEME) { theme_editor_input(in); return; }
   if (S.mode == MODE_KEYBOARD) {
@@ -9779,6 +10240,8 @@ static void check_external_changes(void) {
     tmp.hidden = NULL; tmp.nhidden = 0;
     tmp.names = NULL; tmp.nnames = 0;
     tmp.stats = NULL; tmp.nstats = 0;
+    tmp.cats = NULL; tmp.ncats = 0;
+    memset(tmp.ucats, 0, sizeof tmp.ucats);
     tmp.show_folders = 0; tmp.view = VIEW_FLOW; tmp.theme[0] = 0;
     tmp.favs = NULL; tmp.nfavs = 0; tmp.saver = 5;
     tmp.sfx_pack = 0; tmp.boot_snd = 0; tmp.hide_ip = 0; tmp.boxes = 1; tmp.covers_online = 1; tmp.auto_update = 1;
@@ -9786,6 +10249,7 @@ static void check_external_changes(void) {
       S.menu_sig = sig;
       menu_reset(&S.menu);       /* libere l'ancien menu (pas les applications) */
       S.menu = tmp;
+      for (int i = 0; i < S.menu.napps; i++) drop_tiles(&S.menu.apps[i]);   /* noms et categories ont pu changer */
       menu_prune_missing(&S.menu);
       menu_merge_new_apps(&S.menu);
       S.depth = 0;
@@ -9877,9 +10341,10 @@ int main(int argc, char **argv) {
   menu_prune_missing(&S.menu);
   menu_merge_new_apps(&S.menu);
   {
-    int n[KIND_PAYLOAD + 1] = { 0 };
-    for (int i = 0; i < S.menu.napps; i++) if (S.menu.apps[i].kind >= 0 && S.menu.apps[i].kind <= KIND_PAYLOAD) n[S.menu.apps[i].kind]++;
-    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW], n[KIND_PAYLOAD]);
+    int n[KIND_COUNT] = { 0 };
+    for (int i = 0; i < S.menu.napps; i++) if (S.menu.apps[i].kind >= 0 && S.menu.apps[i].kind < KIND_COUNT) n[S.menu.apps[i].kind]++;
+    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads, %d jeux Switch, %d jeux Switch 2", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW],
+             n[KIND_PAYLOAD], n[KIND_SWITCH], n[KIND_SWITCH2]);
   }
   /* theme : theme.json (complet), sinon le theme fourni du meme nom */
   {
@@ -9946,6 +10411,7 @@ int main(int argc, char **argv) {
   boot_refresh();
   first_run_autoload();                          /* premier lancement : inscription dans l'autoloader */
   starter_note();
+  ks_boot();                                     /* derniere version de kstuff-ng au prochain allumage */
   autoload_lost_check();                         /* Launcher5 retire de autoload.txt par un autre outil ? */
   }
   { SDL_Thread *wd = SDL_CreateThread(watchdog, "surveillance", NULL); if (wd) SDL_DetachThread(wd); }
@@ -9953,7 +10419,7 @@ int main(int argc, char **argv) {
     loop_ticks++;
     WHERE("jaquettes (box_poll)"); box_poll();
     WHERE("mises a jour (up_poll)"); up_poll();
-    WHERE("catalogue (pcat_poll)"); pcat_poll();
+    WHERE("catalogue (pcat_poll)"); pcat_poll(); gal_poll();
     WHERE("etat console (status_poll)"); status_poll();
     WHERE("demarrage (boot_poll)"); boot_poll();
     WHERE("evenements systeme");
@@ -10022,6 +10488,7 @@ int main(int argc, char **argv) {
                                                "L2", "R2", "SEARCH" };
         if (!strncmp(tok, "TXT:", 4)) kb_type(tok + 4);
         else if (!strcmp(tok, "CATALOGUE")) { S.mode = MODE_BROWSE; open_catalog(); }
+        else if (!strcmp(tok, "GALERIE")) { S.mode = MODE_BROWSE; open_gallery(); }
         else if (!strncmp(tok, "CATINST:", 8)) {   /* installe un payload du catalogue par son nom */
           int i = 0;
           if (S.mode == MODE_CATALOG && PCT.state == 2)

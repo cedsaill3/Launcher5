@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <jansson.h>
 
 #include "menu.h"
@@ -23,6 +24,16 @@ App *menu_find_app(Menu *m, const char *id) {
   return NULL;
 }
 
+/* categorie choisie a la main, sinon le type trouve sur la console */
+static void apply_cat(Menu *m, App *a) {
+  static const int KINDS[CAT_COUNT] = { 0, KIND_PS5, KIND_PS4, KIND_MEDIA, KIND_HOMEBREW, KIND_HOMEBREW,
+                                        KIND_SWITCH, KIND_SWITCH2 };
+  a->forced = CAT_AUTO;
+  if (a->kind0 != KIND_SYSTEM && a->kind0 != KIND_PAYLOAD)
+    for (int i = 0; i < m->ncats; i++) if (!strcmp(m->cats[i].id, a->id)) { a->forced = m->cats[i].cat; break; }
+  a->kind = a->forced == CAT_AUTO || a->forced >= CAT_COUNT ? a->kind0 : KINDS[a->forced];
+}
+
 App *menu_add_app(Menu *m, const App *a) {
   App *ex = menu_find_app(m, a->id);
   if (ex) return ex;
@@ -30,8 +41,11 @@ App *menu_add_app(Menu *m, const App *a) {
     m->capapps = m->capapps ? m->capapps * 2 : 64;
     m->apps = realloc(m->apps, sizeof(App) * m->capapps);
   }
-  m->apps[m->napps] = *a;
-  return &m->apps[m->napps++];
+  App *n = &m->apps[m->napps++];
+  *n = *a;
+  n->kind0 = a->kind;
+  apply_cat(m, n);
+  return n;
 }
 
 const char *menu_display_name(Menu *m, const App *a) {
@@ -128,6 +142,48 @@ void menu_set_fav(Menu *m, const char *id, int fav) {
   }
 }
 
+static void cat_store(Menu *m, const char *id, int cat) {
+  int i = 0;
+  while (i < m->ncats && strcmp(m->cats[i].id, id)) i++;
+  if (cat <= CAT_AUTO || cat >= CAT_MAX) {
+    if (i < m->ncats) {
+      memmove(&m->cats[i], &m->cats[i + 1], sizeof(*m->cats) * (m->ncats - i - 1));
+      m->ncats--;
+    }
+    return;
+  }
+  if (i == m->ncats) {
+    void *p = realloc(m->cats, sizeof(*m->cats) * (m->ncats + 1));
+    if (!p) return;
+    m->cats = p;
+    copy(m->cats[m->ncats++].id, id, ID_LEN);
+  }
+  m->cats[i].cat = cat;
+}
+
+void menu_set_cat(Menu *m, const char *id, int cat) {
+  cat_store(m, id, cat);
+  App *a = menu_find_app(m, id);
+  if (a) apply_cat(m, a);
+}
+
+int menu_new_cat(Menu *m, const char *name) {
+  int slot = -1;
+  for (int i = UCAT_MAX - 1; i >= 0; i--) {
+    if (!m->ucats[i][0]) slot = i;
+    else if (!strcasecmp(m->ucats[i], name)) return CAT_COUNT + i;   /* elle existe deja */
+  }
+  if (slot < 0) return -1;
+  copy(m->ucats[slot], name, NAME_LEN);
+  return CAT_COUNT + slot;
+}
+
+void menu_del_cat(Menu *m, int cat) {
+  if (cat < CAT_COUNT || cat >= CAT_MAX) return;
+  for (int i = m->ncats - 1; i >= 0; i--) if (m->cats[i].cat == cat) menu_set_cat(m, m->cats[i].id, CAT_AUTO);
+  m->ucats[cat - CAT_COUNT][0] = 0;
+}
+
 void menu_rename_app(Menu *m, const char *id, const char *name) {
   for (int i = 0; i < m->nnames; i++) {
     if (!strcmp(m->names[i].id, id)) {
@@ -222,6 +278,8 @@ void menu_reset(Menu *m) {
   free(m->names); m->names = NULL; m->nnames = 0;
   free(m->stats); m->stats = NULL; m->nstats = 0;
   free(m->favs); m->favs = NULL; m->nfavs = 0;
+  free(m->cats); m->cats = NULL; m->ncats = 0;
+  memset(m->ucats, 0, sizeof m->ucats);
   m->saver = 5;
   m->sfx_pack = 0; m->boot_snd = 0; m->hide_ip = 0; m->scroll_style = 0; m->flow_loop = 1; m->boxes = 1; m->covers_online = 1; m->auto_update = 1;
   m->show_folders = 0;
@@ -231,7 +289,7 @@ void menu_reset(Menu *m) {
 
 /* Tout ce que le launcher a trouve, pour editer le menu depuis le PC */
 int menu_export_catalog(Menu *m, const char *path) {
-  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM" };
+  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2" };
   json_t *arr = json_array();
   for (int i = 0; i < m->napps; i++) {
     const App *a = &m->apps[i];
@@ -251,6 +309,8 @@ int menu_export_catalog(Menu *m, const char *path) {
 /* ------------------------------------------------------------------ */
 /* JSON                                                                */
 /* ------------------------------------------------------------------ */
+static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2" };
+
 static uint32_t parse_color(const char *s) {
   if (s && s[0] == '#') return (uint32_t)strtoul(s + 1, NULL, 16) & 0xffffff;
   return 0x3d8bfd;
@@ -294,6 +354,19 @@ int menu_load(Menu *m, const char *path) {
   }
   json_array_foreach(json_object_get(j, "favorites"), i, v)
     if (json_is_string(v)) menu_set_fav(m, json_string_value(v), 1);
+  for (int c = 0; c < UCAT_MAX; c++) {
+    char key[16];
+    snprintf(key, sizeof key, "perso%d", c + 1);
+    copy(m->ucats[c], json_string_value(json_object_get(json_object_get(j, "my_categories"), key)), NAME_LEN);
+  }
+  json_object_foreach(json_object_get(j, "categories"), k, v) {
+    const char *ck = json_string_value(v);
+    int u = ck && !strncmp(ck, "perso", 5) ? atoi(ck + 5) - 1 : -1;
+    if (u >= 0 && u < UCAT_MAX && m->ucats[u][0]) cat_store(m, k, CAT_COUNT + u);
+    for (int c = CAT_AUTO + 1; c < CAT_COUNT; c++)
+      if (json_is_string(v) && !strcmp(json_string_value(v), CAT_KEYS[c])) cat_store(m, k, c);
+  }
+  for (int a = 0; a < m->napps; a++) apply_cat(m, &m->apps[a]);
   json_t *sv = json_object_get(j, "saver");
   m->saver = json_is_integer(sv) ? (int)json_integer_value(sv) : 5;
   if (m->saver < 0 || m->saver > 120) m->saver = 5;
@@ -362,6 +435,19 @@ int menu_save(Menu *m, const char *path) {
   json_t *favs = json_array();
   for (int i = 0; i < m->nfavs; i++) json_array_append_new(favs, json_string(m->favs[i]));
   json_object_set_new(j, "favorites", favs);
+  json_t *cats = json_object();
+  json_t *mine = json_object();
+  char key[16];
+  for (int i = 0; i < m->ncats; i++) {
+    snprintf(key, sizeof key, "perso%d", m->cats[i].cat - CAT_COUNT + 1);
+    json_object_set_new(cats, m->cats[i].id, json_string(m->cats[i].cat < CAT_COUNT ? CAT_KEYS[m->cats[i].cat] : key));
+  }
+  for (int c = 0; c < UCAT_MAX; c++) {
+    snprintf(key, sizeof key, "perso%d", c + 1);
+    if (m->ucats[c][0]) json_object_set_new(mine, key, json_string(m->ucats[c]));
+  }
+  json_object_set_new(j, "categories", cats);
+  json_object_set_new(j, "my_categories", mine);
   json_object_set_new(j, "saver", json_integer(m->saver));
   json_object_set_new(j, "sfx_pack", json_integer(m->sfx_pack));
   json_object_set_new(j, "boot_sound", json_integer(m->boot_snd));

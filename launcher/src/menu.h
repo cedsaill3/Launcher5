@@ -23,6 +23,8 @@ enum {
   KIND_PAYLOAD,     /* fichier .elf a envoyer au chargeur */
   KIND_MEDIA,       /* application officielle (Netflix, YouTube…) */
   KIND_SYSTEM,      /* raccourci systeme (parametres, accueil PS5) */
+  KIND_SWITCH,      /* jeu Switch (dossier des jeux de ProsperoEden) */
+  KIND_SWITCH2,     /* jeu Switch 2 */
   KIND_COUNT
 };
 
@@ -36,6 +38,12 @@ enum { VIEW_FLOW, VIEW_GRID, VIEW_CLASSIC, VIEW_COUNT };
 #define APPF_EMU       2   /* emulateur */
 #define APPF_INSTALLED 4   /* installe comme application : se lance par son identifiant */
 
+/* Categorie choisie a la main (△ › Changer de catégorie), a la place du classement automatique */
+enum { CAT_AUTO, CAT_PS5, CAT_PS4, CAT_MEDIA, CAT_HOMEBREW, CAT_EMU, CAT_SWITCH, CAT_SWITCH2, CAT_COUNT };
+/* puis les categories creees par l'utilisateur : CAT_COUNT + 0..UCAT_MAX-1 */
+#define UCAT_MAX 8
+#define CAT_MAX (CAT_COUNT + UCAT_MAX)
+
 typedef struct App {
   char id[ID_LEN];          /* identifiant unique (ex. PPSA01234, hb:nom, elf:nom) */
   char title[NAME_LEN];     /* nom d'origine */
@@ -43,6 +51,8 @@ typedef struct App {
   char path[PATH_LEN];      /* chemin utile au lancement (elf, dossier du homebrew) */
   int  kind;
   int  flags;               /* APPF_... */
+  int  kind0;               /* type trouve sur la console (kind suit la categorie choisie) */
+  int  forced;              /* CAT_... : categorie choisie a la main, CAT_AUTO sinon */
   char bg[PATH_LEN];        /* image de fond (illustration du jeu, peut etre vide) */
   void *tex;                /* texture de la jaquette (geree par l'interface) */
   void *bgtex;              /* fond flou (gere par l'interface) */
@@ -55,7 +65,7 @@ typedef struct App {
   long long box_sig;         /* jaquette perso vue lors de la fabrication */
   int  box_pref;             /* jaquette deja preparee sur le disque (prechargement) */
   char desc[160];            /* payload : description (fiche du gestionnaire de payloads) */
-  char cat[48], ver[24];     /* payload : categorie et version */
+  char cat[48], ver[24];     /* payload : categorie et version ; jeu Switch : cat = emulateur qui l'ouvre */
 } App;
 
 typedef struct Node {
@@ -80,6 +90,8 @@ typedef struct Menu {
   Node root;                          /* l'accueil (dossier racine) */
   char (*hidden)[ID_LEN]; int nhidden;
   struct { char id[ID_LEN]; char name[NAME_LEN]; } *names; int nnames;
+  struct { char id[ID_LEN]; int cat; } *cats; int ncats;   /* categories choisies a la main */
+  char ucats[UCAT_MAX][NAME_LEN];     /* categories creees par l'utilisateur (nom vide : place libre) */
   Stat *stats; int nstats;
   char theme[32];                     /* theme choisi */
   int show_folders;                   /* section « Mes dossiers » visible */
@@ -113,6 +125,9 @@ void menu_set_hidden(Menu *m, const char *id, int hidden);
 void menu_rename_app(Menu *m, const char *id, const char *name);
 int  menu_is_fav(Menu *m, const char *id);
 void menu_set_fav(Menu *m, const char *id, int fav);
+void menu_set_cat(Menu *m, const char *id, int cat);   /* CAT_AUTO : categorie d'origine */
+int  menu_new_cat(Menu *m, const char *name);          /* CAT_... de la nouvelle categorie, -1 : plus de place */
+void menu_del_cat(Menu *m, int cat);                   /* son contenu retrouve sa categorie d'origine */
 
 /* Statistiques (sections intelligentes) */
 Stat *menu_stat(Menu *m, const char *id, int create);

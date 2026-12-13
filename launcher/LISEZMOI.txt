@@ -1,5 +1,5 @@
 =====================================================================
-  LAUNCHER5  v2.5.15  
+  LAUNCHER5  v2.5.16  
   par cedsaill
 =====================================================================
 
@@ -29,6 +29,13 @@ UTILISATION (manette)
   Rond ................ retour
   Triangle > Personnaliser le thème : Studio Thème (L1 / R1 = thèmes)
   Section Paramètres : affichage, jaquettes, sons, économiseur, IP...
+
+JEUX SWITCH
+  ProsperoEden doit être installé et configuré : ton firmware Switch dans
+  /data/prosperoeden/firmware, ton prod.keys dans /data/prosperoeden/keys,
+  tes jeux (.nsp, .xci) dans /data/prosperoeden/roms. Ouvre-le une fois,
+  puis rouvre Launcher5. Les jeux FPKG n'en ont pas besoin : range-les
+  avec Triangle > Changer de catégorie.
 
 LANGUE
   L'interface suit la langue de la console : français, anglais,
@@ -74,6 +81,13 @@ PAYLOADS
 CONTROLS
   Touchpad: Cover Flow / Grid / Carousel   L1/R1: sections
   Cross: play   Triangle: options   Square: move   Circle: back
+
+SWITCH GAMES
+  ProsperoEden must be installed and configured: your Switch firmware in
+  /data/prosperoeden/firmware, your prod.keys in /data/prosperoeden/keys,
+  your games (.nsp, .xci) in /data/prosperoeden/roms. Open it once, then
+  reopen Launcher5. FPKG games do not need it: use Triangle > Change
+  category.
 
 LANGUAGE
   Follows the console language: French, English, Spanish, German,

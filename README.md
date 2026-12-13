@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.15 · [English below](#english)
+**par cedsaill** · v2.5.16 · [English below](#english)
 
 **Tu lances Launcher5, tu joues.** Tout est automatique : au premier lancement, il installe
 kstuff et ShadowMount et s'ajoute au démarrage de la console. À chaque allumage, tout est
@@ -24,9 +24,14 @@ prêt et le launcher s'ouvre sur tes jeux.
 |---|---|
 | ![Paramètres](docs/parametres.jpg) | ![Studio Thème](docs/studio-theme.png) |
 
+| Switch 1 | Switch 2 |
+|---|---|
+| ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
+
 ## Fonctions
 - **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, `autoload.txt`
   créé ou complété (l'ancien est sauvegardé), jeux prêts à l'ouverture
+- **Toujours la dernière version de kstuff-ng** : vérifiée une fois par jour, en place à l'allumage suivant
 - **État de la console** (Paramètres) : kstuff, ShadowMount et démarrage vérifiés d'un coup d'œil,
   **✕ Tout réparer** remet tout en place
 - **3 affichages** au pavé tactile : Cover Flow, Grille, Carrousel
@@ -34,7 +39,11 @@ prêt et le launcher s'ouvre sur tes jeux.
   [base Launcher5](https://github.com/cedsaill3/Launcher5-covers) (marche même quand Sony est bloqué par DNS) ;
   boîtiers PS5 / PS4 pour les autres jeux, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
   tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, zone de la jaquette transparente)
-- Sections : Jeux PS5, Jeux PS4, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
+- **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
+  avec ✕ ([configuration nécessaire](#jeux-switch))
+- **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
+- **Galerie de thèmes** : 30 fonds 4K et thèmes complets à installer à la manette
+- Sections : Jeux PS5, Jeux PS4, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
 - **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
   « Jouer avec le patch »
 - **Xplorer** : parcourir les stockages (interne, USB, disque étendu), copier, déplacer, supprimer
@@ -80,6 +89,30 @@ ses sources (Gérer les sources) :
 
 Testé sur CFI-1216A, firmware 13.60.
 
+## Jeux Switch
+> **ProsperoEden doit être installé et configuré** avant de lancer un jeu `.nsp` ou `.xci` :
+> Launcher5 n'est pas un émulateur, il ouvre ProsperoEden directement sur le jeu choisi.
+
+1. Installe ProsperoEden (version 1.000.080 ou plus récente).
+2. Ajoute **ton firmware Switch** et **ton fichier `prod.keys`**, extraits de ta propre console :
+
+| Dossier sur la PS5 | Contenu |
+|---|---|
+| `/data/prosperoeden/firmware/` | fichiers du firmware (`.nca`) |
+| `/data/prosperoeden/keys/` | `prod.keys` (et `title.keys` si besoin) |
+| `/data/prosperoeden/roms/` | tes jeux (`.nsp`, `.xci`) |
+
+3. Ouvre ProsperoEden une fois : il vérifie la configuration et prépare les noms et les images des jeux.
+4. Rouvre Launcher5 : tes jeux sont dans **Switch 1**. ✕ lance le jeu ; quand tu le quittes, tu reviens
+   dans Launcher5.
+
+Si tu as choisi un autre dossier dans ProsperoEden (*Settings › Game files*), Launcher5 le suit.
+
+Les jeux installés en **FPKG** n'ont pas besoin de ProsperoEden : range-les dans **Switch 1** ou
+**Switch 2** avec △ › Changer de catégorie, ils se lancent comme un jeu PS5.
+
+Launcher5 ne fournit ni firmware, ni clés, ni jeux.
+
 ## Mises à jour
 Le launcher vérifie une fois par jour s'il existe une nouvelle version sur GitHub
 (Paramètres › Mises à jour automatiques). Dans **Paramètres › Mettre à jour**, ✕ la télécharge,
@@ -102,7 +135,7 @@ La nouvelle version est enregistrée sur la console :
 | Pavé tactile | Cover Flow / Grille / Carrousel |
 | L1 / R1 | sections |
 | ✕ | jouer / ouvrir |
-| △ | options (dossiers, renommer, masquer, thème…) |
+| △ | options (dossiers, renommer, changer de catégorie, masquer, thème…) |
 | □ | déplacer |
 | OPTIONS | menu rapide (catalogue de payloads, aide, relancer, vider le cache des jaquettes, arrêter le launcher) |
 | ○ | retour |
@@ -154,6 +187,24 @@ That's it: you can play. Your previous `autoload.txt` is kept and backed up
 *Settings › Console status › ✕ Fix everything* sets it all up again.
 Coming from a previous version: accept the update offered in the launcher (or send the new
 `launcher5.elf`); your `autoload.txt` and settings are kept.
+
+| Switch 1 | Switch 2 |
+|---|---|
+| ![Switch 1](docs/switch1-en.jpg) | ![Switch 2](docs/switch2-en.jpg) |
+
+**Switch games:** games from ProsperoEden show up in Launcher5 and start directly with ✕.
+**ProsperoEden must be installed and configured first** (version 1.000.080 or later), with files dumped
+from your own console: Switch **firmware** in `/data/prosperoeden/firmware/`, **`prod.keys`** in
+`/data/prosperoeden/keys/`, games (`.nsp`, `.xci`) in `/data/prosperoeden/roms/`. Open ProsperoEden once
+so it checks the setup, then reopen Launcher5. A different folder chosen in ProsperoEden
+(*Settings › Game files*) is followed.
+Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** or **Switch 2** with
+△ › Change category. Launcher5 does not provide firmware, keys or games.
+
+**Always the latest kstuff-ng:** checked once a day, used at the next boot.
+
+**Your own categories:** △ › Change category › + New category. **Theme gallery:** 30 wallpapers in 4K
+and full themes, installed with the controller.
 
 **Uninstall:** *Settings › Uninstall Launcher5* restores your original `autoload.txt` and removes
 the tile; restart the console and the tile is gone from the home screen.
