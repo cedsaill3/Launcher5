@@ -1211,12 +1211,12 @@ static void box_title(App *a, int w, int h) {
 static uint32_t mix_color(uint32_t c, uint32_t t, float k);
 /* contenu d'une jaquette boite (w x h) dans la cible de rendu courante :
    un boitier en plastique bleu, la jaquette dedans, bandeau PS5 / PS4 en haut */
-/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, homebrew.png, autre.png (PNG dont la zone
+/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, switch.png, switch2.png, homebrew.png, autre.png (PNG dont la zone
    de la jaquette est transparente). La fenetre est reperee toute seule dans l'image. */
-static struct { SDL_Texture *t, *sp; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[5];
+static struct { SDL_Texture *t, *sp; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[7];
 
 static void case_img_forget(void) {
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 7; i++) {
     if (CASEIMG[i].t) SDL_DestroyTexture(CASEIMG[i].t);
     if (CASEIMG[i].sp) SDL_DestroyTexture(CASEIMG[i].sp);
     memset(&CASEIMG[i], 0, sizeof CASEIMG[i]);
@@ -1226,10 +1226,11 @@ static void case_img_forget(void) {
 static int case_img(App *a) {                    /* numero de l'image du boitier, -1 si aucune */
   /* homebrews : homebrew.png ; payloads : payload.png, sinon celui des homebrews ;
      sans image, le boitier dessine (rouge pour les homebrews) */
-  int k = a->kind == KIND_PS5 ? 0 : a->kind == KIND_PS4 ? 1 : a->kind == KIND_HOMEBREW ? 3 : a->kind == KIND_PAYLOAD ? 4 : 2;
+  int k = a->kind == KIND_PS5 ? 0 : a->kind == KIND_PS4 ? 1 : a->kind == KIND_HOMEBREW ? 3 : a->kind == KIND_PAYLOAD ? 4
+        : IS_NX(a->kind) ? (a->kind == KIND_SWITCH2 ? 6 : 5) : 2;
   for (;;) {
   if (!CASEIMG[k].tried) {
-    static const char *const NAMES[5] = { "ps5", "ps4", "autre", "homebrew", "payload" };
+    static const char *const NAMES[7] = { "ps5", "ps4", "autre", "homebrew", "payload", "switch", "switch2" };
     CASEIMG[k].tried = 1;
     char path[PATH_LEN];
     SDL_Surface *s = NULL;
@@ -1265,6 +1266,7 @@ static int case_img(App *a) {                    /* numero de l'image du boitier
     }
   }
   if (k == 4 && !CASEIMG[4].t) { k = 3; continue; }   /* payloads : boitier des homebrews */
+  if (k >= 5 && !CASEIMG[k].t) { k = 2; continue; }       /* Switch : autre.png, sinon le boitier dessine */
   break;
   }
   return CASEIMG[k].t ? k : -1;
@@ -7331,9 +7333,9 @@ static void draw_catalog(void) {
 #define GAL_COLS 3
 #define GAL_ROWS 2
 #define GAL_MAX 200
-enum { GC_ALL, GC_NATURE, GC_SPACE, GC_NEON, GC_ABSTRACT, GC_COUNT };
-static const char *const GC_NAMES[GC_COUNT] = { "Tous", "Nature", "Cosmos", "Néon", "Abstrait" };
-static const char *const GC_KEYS[GC_COUNT] = { "", "nature", "espace", "neon", "abstrait" };
+enum { GC_ALL, GC_NEON, GC_UNDER, GC_SPACE, GC_ABSTRACT, GC_NATURE, GC_COUNT };
+static const char *const GC_NAMES[GC_COUNT] = { "Tous", "Néon", "Underground", "Cosmos", "Abstrait", "Nature" };
+static const char *const GC_KEYS[GC_COUNT] = { "", "neon", "underground", "espace", "abstrait", "nature" };
 typedef struct {
   char id[40], name[48], sha[72];
   int cat, tried;
@@ -7526,7 +7528,10 @@ static void gallery_input(int in) {
     if (GAL.sel + GAL_COLS < n) GAL.sel += GAL_COLS;
     else if (GAL.sel / GAL_COLS < (n - 1) / GAL_COLS) GAL.sel = n - 1;
     break;
-  case IN_L1: case IN_R1: GAL.cat = (GAL.cat + (in == IN_L1 ? GC_COUNT - 1 : 1)) % GC_COUNT; GAL.sel = GAL.top = 0; break;
+  case IN_L1: case IN_R1:
+    for (int i = 0; i < GAL.n; i++)
+      if (GAL.it[i].tex) { SDL_DestroyTexture(GAL.it[i].tex); GAL.it[i].tex = NULL; GAL.it[i].tried = 0; }
+    GAL.cat = (GAL.cat + (in == IN_L1 ? GC_COUNT - 1 : 1)) % GC_COUNT; GAL.sel = GAL.top = 0; break;
   case IN_OK: gal_choose(1); break;
   case IN_MOVE: gal_choose(0); break;
   case IN_BACK: case IN_MENU: S.mode = MODE_BROWSE; break;
@@ -7557,6 +7562,11 @@ static void draw_gallery(void) {
   int row = GAL.sel / GAL_COLS;
   if (row < GAL.top) GAL.top = row;
   if (row >= GAL.top + GAL_ROWS) GAL.top = row - GAL_ROWS + 1;
+  for (int k = 0; k < n; k++)                    /* miniatures loin de l'ecran : memoire rendue */
+    if ((k < (GAL.top - 2) * GAL_COLS || k >= (GAL.top + GAL_ROWS + 2) * GAL_COLS) && GAL.it[vis[k]].tex) {
+      SDL_DestroyTexture(GAL.it[vis[k]].tex);
+      GAL.it[vis[k]].tex = NULL; GAL.it[vis[k]].tried = 0;
+    }
   int loads = 0;
   for (int k = GAL.top * GAL_COLS; k < n && k < (GAL.top + GAL_ROWS) * GAL_COLS; k++) {
     GalItem *g = &GAL.it[vis[k]];

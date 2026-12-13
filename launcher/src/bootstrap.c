@@ -78,6 +78,8 @@ INCBIN(wall8, "assets/fonds/launcher5-crane.jpg")
 /* images de boitiers PS5 / PS4 (style « Images ») */
 INCBIN(case_ps5, "assets/boitiers/ps5.png")
 INCBIN(case_ps4, "assets/boitiers/ps4.png")
+INCBIN(case_nx, "assets/boitiers/switch.png")
+INCBIN(case_nx2, "assets/boitiers/switch2.png")
 /* musique d'ambiance fournie (libre de droits) */
 INCBIN(music1, "assets/musique/phonk-menu.mp3")
 #ifdef L5_HAVE_GPU
@@ -177,6 +179,10 @@ static void install_wallpapers(void) {
     logf("boitier ps5 non installe");
   if (stat(DATA_DIR "/boitiers/ps4.png", &st) && write_file(DATA_DIR "/boitiers/ps4.png", case_ps4, (size_t)(case_ps4_end - case_ps4), 0644))
     logf("boitier ps4 non installe");
+  if (stat(DATA_DIR "/boitiers/switch.png", &st) && write_file(DATA_DIR "/boitiers/switch.png", case_nx, (size_t)(case_nx_end - case_nx), 0644))
+    logf("boitier switch non installe");
+  if (stat(DATA_DIR "/boitiers/switch2.png", &st) && write_file(DATA_DIR "/boitiers/switch2.png", case_nx2, (size_t)(case_nx2_end - case_nx2), 0644))
+    logf("boitier switch 2 non installe");
   mkdir(DATA_DIR "/musique", 0755);              /* musique fournie : posee si elle manque */
   if (stat(DATA_DIR "/musique/phonk-menu.mp3", &st) && write_file(DATA_DIR "/musique/phonk-menu.mp3", music1, (size_t)(music1_end - music1), 0644))
     logf("musique non installee");

@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.16 · [English below](#english)
+**par cedsaill** · v2.5.17 · [English below](#english)
 
 **Tu lances Launcher5, tu joues.** Tout est automatique : au premier lancement, il installe
 kstuff et ShadowMount et s'ajoute au démarrage de la console. À chaque allumage, tout est
@@ -40,7 +40,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 - **Jaquettes officielles** des jeux PS5, téléchargées toutes seules depuis la
   [base Launcher5](https://github.com/cedsaill3/Launcher5-covers) (marche même quand Sony est bloqué par DNS) ;
   boîtiers PS5 / PS4 pour les autres jeux, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
-  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, zone de la jaquette transparente)
+  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, zone de la jaquette transparente)
 - **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-switch))
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
