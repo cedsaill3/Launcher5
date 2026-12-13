@@ -94,7 +94,7 @@ LANGUAGE
   Italian, Portuguese (English otherwise). Game names too.
 
 UPDATES
-  Settings > Update downloads, verifies and installs the new version.
+  Settings > Updates > Update downloads, verifies and installs the new version.
   In autoloader mode the ps5_autoloader copy is kept up to date.
 
 CUSTOMISE

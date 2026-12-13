@@ -170,7 +170,7 @@ static int sec_match(int sec, const App *a) {
 /* ------------------------------------------------------------------ */
 /* Etat                                                                */
 /* ------------------------------------------------------------------ */
-enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY };
+enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY, MODE_UPDATE };
 /* lignes de l'editeur de theme */
 enum { R_PRESET, R_LAYOUT, R_AUTO, R_ACCENT, R_ACCENT2, R_TOP, R_BOTTOM, R_BG, R_WALL, R_BGANIM, R_ART, R_FX, R_FXSPEED, R_GLOW, R_PART, R_PSTYLE,
        R_FALL, R_CASE, R_CORNERS, R_CLOCK, R_SFX, R_MUSIC, R_VOLUME, R_SAVE, R_DELETE, R_COUNT };
@@ -3154,6 +3154,7 @@ static void draw_grid(void) {
   }
 }
 
+static const char *settings_hint(void);
 static void draw_footer(void) {
   const char *hint;
   char buf[200];
@@ -3163,7 +3164,7 @@ static void draw_footer(void) {
   case MODE_THEME: hint = ""; break;
   case MODE_KEYBOARD: hint = "✕  Touche      □  Effacer      △  Espace      OPTIONS  Valider      ○  Annuler"; break;
   default:
-    if (S.sec == SEC_SYS) { hint = "▲▼  Choisir      ◀ ▶  Modifier      ✕  Valider      L1 R1  Sections"; break; }
+    if (S.sec == SEC_SYS) { hint = settings_hint(); break; }
     if (S.sec == SEC_XPL) { hint = xpl_hint(); break; }
     if (S.sec == SEC_MODS) { hint = mods_hint(); break; }
     snprintf(buf, sizeof buf, tr("%s      L1 R1  Sections      Pavé tactile  Vue : %s"),
@@ -3287,6 +3288,7 @@ static void draw_gx(Entry *e);
 static void draw_quick_info(void);
 static void draw_info(void);
 static void draw_help(void);
+static void draw_update(void);
 static void draw_status(int px, int py, int pw, int ph);
 static void status_refresh(void);
 static void status_repair(void);
@@ -4249,6 +4251,7 @@ overlays:
   if (S.mode == MODE_COLOR) draw_list_panel("Couleur du dossier", NPALETTE, color_label, S.color_sel, color_swatch);
   if (S.mode == MODE_INFO) draw_info();
   if (S.mode == MODE_HELP) draw_help();
+  if (S.mode == MODE_UPDATE) draw_update();
   if (S.mode == MODE_CATALOG) draw_catalog();
   if (S.mode == MODE_GALLERY) draw_gallery();
   if (S.mode == MODE_THEME) draw_theme_editor();
@@ -5546,10 +5549,10 @@ static void theme_row_change(int d) {
   case R_BG:
     t->bg_mode = cyc(t->bg_mode, d, BG_COUNT);
     if (t->bg_mode == BG_IMAGE && !t->wallpaper[0] && S.nwalls) snprintf(t->wallpaper, sizeof t->wallpaper, "%s", S.walls[0]);
-    if (t->bg_mode == BG_IMAGE && !S.nwalls) toast("Prends un fond dans Paramètres › Galerie de thèmes");
+    if (t->bg_mode == BG_IMAGE && !S.nwalls) toast("Prends un fond dans Paramètres › Apparence › Galerie de thèmes");
     break;
   case R_WALL: {
-    if (!S.nwalls) { toast("Prends un fond dans Paramètres › Galerie de thèmes"); return; }
+    if (!S.nwalls) { toast("Prends un fond dans Paramètres › Apparence › Galerie de thèmes"); return; }
     int i = -1;
     for (int k = 0; k < S.nwalls; k++) if (!strcmp(S.walls[k], t->wallpaper)) i = k;
     i = i < 0 ? 0 : cyc(i, d, S.nwalls);
@@ -6380,6 +6383,23 @@ static int boot_copy_old(void);
 static SDL_atomic_t up_boot_sync;               /* copie d'allumage remplacee : resynchroniser l'autoloader */
 static const char *up_fetch(const char *url, const char *dig, const char *ver);
 
+/* meme version mais fichier republie depuis : la copie d'allumage n'a plus la bonne empreinte */
+static int boot_copy_differs(const char *dig) {
+  char el[PATH_LEN], hex[65] = "";
+  up_path(el, sizeof el, "launcher5.elf");
+  FILE *f = fopen(el, "rb");
+  if (!f) return 1;
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  unsigned char *d = n > 0 ? malloc((size_t)n) : NULL;
+  int ok = d && fread(d, 1, (size_t)n, f) == (size_t)n;
+  fclose(f);
+  if (ok) sha256_hex(d, (size_t)n, hex);
+  free(d);
+  return ok && strcmp(hex, dig) != 0;            /* illisible : on ne touche a rien */
+}
+
 static void up_check(void) {
   unsigned char *d; size_t n;
   long code = plat_https_get(UPDATE_API, &d, &n, 1 << 20);
@@ -6412,7 +6432,7 @@ static void up_check(void) {
   snprintf(UP.digest, sizeof UP.digest, "%s", dig);
   SDL_UnlockMutex(UP.mx);
   plat_log("mise a jour : version publiee %s, version actuelle %s", ver, run_version());
-  if (!ver_cmp(ver, run_version()) && boot_copy_old()) {   /* meme version : la copie de l'allumage suit */
+  if (!ver_cmp(ver, run_version()) && (boot_copy_old() || boot_copy_differs(dig))) {   /* meme version : la copie de l'allumage suit */
     const char *err = up_fetch(url, dig, ver);
     plat_log("mise a jour : copie lancee a l'allumage %s", err ? err : "remplacee par la version actuelle");
     if (!err) SDL_AtomicSet(&up_boot_sync, 1);   /* la copie de l'autoloader suit (fil de l'ecran) */
@@ -7612,7 +7632,6 @@ static void up_boot(void) {
   if (v[0] && ver_cmp(v, run_version()) > 0 && !access(el, R_OK)) {
     snprintf(UP.ver, sizeof UP.ver, "%s", v);
     /* plus recente que celle qui tourne (autoload vers un ancien fichier) : on l'installe */
-    if (S.menu.auto_update && !up_already_tried(v)) UP.install = 1;
     up_set(UP_READY, NULL);
     return;
   }
@@ -7622,34 +7641,99 @@ static void up_boot(void) {
   if ((S.menu.auto_update && !recent_file(chk, 1)) || boot_copy_old()) up_start(0);
 }
 
+/* Fenetre « mise a jour disponible ». Mises a jour automatiques actives : elle s'installe toute
+   seule a la fin du compte a rebours ; sinon (ou apres un essai rate) rien ne part sans un choix. */
+#define UP_WAIT 15                               /* secondes */
+static int up_ask, up_auto;                      /* fenetre a ouvrir ; compte a rebours actif */
+static Uint32 up_open_t;
+
+static void up_go(void) {                        /* telecharge si besoin, puis installe */
+  UP.install = 1; up_auto = 0;
+  if (UP.state == UP_READY) up_install();
+  else up_start(1);
+  if (!UP.install && S.mode == MODE_UPDATE) S.mode = MODE_BROWSE;   /* installation impossible : message affiche */
+}
+
+static void update_input(int in) {
+  if (UP.install) { if (in == IN_BACK) S.mode = MODE_BROWSE; return; }   /* ○ : la suite se fait derriere */
+  if (SDL_GetTicks() - up_open_t < 600) return;  /* appui destine a l'ecran precedent */
+  if (in == IN_LEFT || in == IN_RIGHT) { S.csel = in == IN_RIGHT; up_auto = 0; }
+  else if (in == IN_BACK || (in == IN_OK && S.csel)) S.mode = MODE_BROWSE;
+  else if (in == IN_OK) up_go();
+}
+
+static void draw_update(void) {
+  int pw = 1000, ph = 470, px = (W - pw) / 2, py = (H - ph) / 2, cx = px + pw / 2;
+  char b[160];
+  glass_panel(px, py, pw, ph);
+  draw_text(S.f48, "Mise à jour disponible", cx, py + 44, 0xffffff, 1, pw - 100);
+  snprintf(b, sizeof b, "v%s   ›   v%s", run_version(), UP.ver);
+  draw_text(S.f36, b, cx, py + 132, S.th->accent, 1, pw - 100);
+  if (UP.install) {                              /* telechargement : barre animee */
+    int bw = pw - 200, bx = px + 100, by = py + 290, kw = bw / 4;
+    draw_text(S.f26, "Téléchargement…", cx, py + 222, 0xffffff, 1, pw - 100);
+    fill_round(bx, by, bw, 12, 6, 0xffffff, 40);
+    float k = (1 - cosf(SDL_GetTicks() % 2400 / 2400.0f * 6.2832f)) / 2;
+    fill_round(bx + (int)((bw - kw) * k), by, kw, 12, 6, S.th->accent, 255);
+    draw_text(S.f22, "Le launcher redémarre tout seul à la fin", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+    return;
+  }
+  if (up_auto) {
+    int left = UP_WAIT - (int)((SDL_GetTicks() - up_open_t) / 1000);
+    snprintf(b, sizeof b, tr("Installation automatique dans %d s"), left > 0 ? left : 0);
+  } else snprintf(b, sizeof b, "%s", tr("Le launcher redémarre tout seul à la fin"));
+  draw_text(S.f26, b, cx, py + 210, 0xc9d1dc, 1, pw - 100);
+  static const char *const LAB[2] = { "Mettre à jour", "Plus tard" };
+  int bw = 400, bh = 76, gap = 40, bx = cx - bw - gap / 2, by = py + 286;
+  for (int i = 0; i < 2; i++) {
+    int x = bx + i * (bw + gap), on = S.csel == i;
+    fill_round(x, by, bw, bh, bh / 2, on ? S.th->accent : 0x1b2130, on ? 255 : 220);
+    if (!on) outline_round(x, by, bw, bh, bh / 2, 2, 0xffffff, 50);
+    draw_text(S.f30, LAB[i], x + bw / 2, by + 18, on ? 0x0a0a12 : 0xffffff, 1, bw - 40);
+  }
+  draw_text(S.f22, "◀ ▶  Choisir      ✕  Valider      ○  Plus tard", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+}
+
+static void up_window(void) {                    /* a chaque image : ouverture et compte a rebours */
+  if (up_ask && UP.install) up_ask = 0;          /* deja demandee depuis les Parametres */
+  if (up_ask && S.boot_done && !S.saver_on && !S.launching && !boot_job && S.mode == MODE_BROWSE) {
+    up_ask = 0;
+    up_auto = S.menu.auto_update && !up_already_tried(UP.ver);
+    up_open_t = SDL_GetTicks();
+    S.csel = 0;
+    S.mode = MODE_UPDATE;
+    plat_log("mise a jour : fenetre affichee pour la version %s", UP.ver);
+  }
+  if (S.mode == MODE_UPDATE && up_auto && SDL_GetTicks() - up_open_t >= UP_WAIT * 1000) up_go();
+}
+
 /* a chaque image : messages et installation demandee */
 static void autostart_sync(void);
 static void up_poll(void) {
+  up_window();
   if (SDL_AtomicGet(&up_boot_sync)) { SDL_AtomicSet(&up_boot_sync, 0); autostart_sync(); }
   if (!UP.mx || !UP.notify) return;
   UP.notify = 0;
   char msg[160];
   switch (UP.state) {
   case UP_AVAILABLE:
-    if (UP.install || (S.menu.auto_update && !up_already_tried(UP.ver))) {   /* automatique : telechargee puis installee */
-      UP.install = 1;
+    if (UP.install) {                            /* demandee depuis les Parametres */
       snprintf(msg, sizeof msg, tr("Mise à jour %s : téléchargement…"), UP.ver);
       toast(msg);
       up_start(1);
       break;
     }
-    snprintf(msg, sizeof msg, tr("Mise à jour %s disponible : Paramètres › Mettre à jour"), UP.ver);
-    toast(msg);
+    up_ask = 1;
     break;
   case UP_READY:
-    if (UP.install) up_install();
-    else { snprintf(msg, sizeof msg, tr("Version %s prête : Paramètres › Mettre à jour"), UP.ver); toast(msg); }
+    if (UP.install) { up_install(); if (S.mode == MODE_UPDATE) S.mode = MODE_BROWSE; }
+    else up_ask = 1;
     break;
   case UP_LATEST:
     if (UP.install) { toast(tr("Launcher5 est à jour")); UP.install = 0; }
     break;
   case UP_ERROR:
-    if (UP.install) { toast(tr(UP.err)); UP.install = 0; }
+    if (UP.install) { toast(tr(UP.err)); UP.install = 0; if (S.mode == MODE_UPDATE) S.mode = MODE_BROWSE; }
     break;
   }
 }
@@ -7664,8 +7748,29 @@ static int as_cached;
 static int autostart_enable(char *msg, size_t mn);
 static int autostart_disable(char *msg, size_t mn);
 static void autostart_sync(void);
-#define SR_VISIBLE 8                             /* lignes affichees a la fois */
-static int set_row, set_top;
+
+/* Deux niveaux : les categories, puis les reglages de la categorie ranges sous des titres.
+   set_row : reglage choisi (SR_COUNT sur une categorie, SR_QUIT sur « Quitter »). */
+typedef struct { const char *icon, *label, *help; int n; struct { const char *head; int row; } it[8]; } SetCat;
+static const SetCat SCAT[] = {
+  { "◐", "Apparence", "Thèmes, fonds d'écran, économiseur", 3,
+    { { "Thèmes", SR_THEME }, { NULL, SR_GALLERY }, { "Au repos", SR_SAVER } } },
+  { "▦", "Jeux et jaquettes", "Affichage, défilement, jaquettes, sections", 7,
+    { { "Affichage", SR_VIEW }, { NULL, SR_SCROLL }, { NULL, SR_LOOP }, { "Jaquettes", SR_COVERS }, { NULL, SR_ONLINE },
+      { "Sections", SR_FOLDERS }, { NULL, SR_HIDDEN } } },
+  { "♪", "Sons", "Volume, style des sons, son de démarrage", 3,
+    { { "Dans le launcher", SR_SFX }, { NULL, SR_SFXPACK }, { "À l'ouverture", SR_BOOT } } },
+  { "⚡", "Démarrage de Launcher5", "Lancement avec la console, retour après un jeu", 2,
+    { { "À l'allumage de la console", SR_AUTOSTART }, { "À la fermeture d'un jeu", SR_RETURN } } },
+  { "↻", "Mises à jour", "Automatiques, ou vérifier maintenant", 2,
+    { { NULL, SR_AUTOUPD }, { NULL, SR_UPDATE } } },
+  { "✚", "Console et aide", "État, manette, adresse IP, désinstallation", 4,
+    { { "Console", SR_STATUS }, { NULL, SR_HIDEIP }, { "Aide", SR_CONTROLS }, { "Désinstallation", SR_UNINSTALL } } },
+};
+#define NSCAT (int)(sizeof SCAT / sizeof SCAT[0])
+static int set_row = SR_COUNT, set_cat = -1, set_home, set_pos;   /* categorie ouverte, ligne de l'accueil, ligne dans la categorie */
+
+static void set_sync(void) { set_row = set_cat >= 0 ? SCAT[set_cat].it[set_pos].row : set_home == NSCAT ? SR_QUIT : SR_COUNT; }
 
 static const int SAVER_STEPS[] = { 0, 2, 5, 10, 30 };
 static const char *PACK_NAMES[SFX_PACKS] = { "Néon", "Rétro 8-bit", "Doux", "Sci-fi", "Cristal" };
@@ -8399,12 +8504,20 @@ static void draw_status(int px, int py, int pw, int ph) {
 }
 
 static int settings_input(int in) {
+  int n = set_cat >= 0 ? SCAT[set_cat].n : NSCAT + 1, *pos = set_cat >= 0 ? &set_pos : &set_home;
   switch (in) {
-  case IN_UP: if (set_row > 0) set_row--; return 1;
-  case IN_DOWN: if (set_row < SR_COUNT - 1) set_row++; return 1;
+  case IN_UP: if (*pos > 0) --*pos; set_sync(); return 1;
+  case IN_DOWN: if (*pos < n - 1) ++*pos; set_sync(); return 1;
   case IN_LEFT: settings_change(-1, 0); return 1;
   case IN_RIGHT: settings_change(1, 0); return 1;
-  case IN_OK: settings_change(0, 1); return 1;
+  case IN_OK:
+    if (set_cat < 0 && set_home < NSCAT) { set_cat = set_home; set_pos = 0; set_sync(); }
+    else settings_change(0, 1);
+    return 1;
+  case IN_BACK:
+    if (set_cat < 0) return 0;
+    set_cat = -1; set_sync();
+    return 1;
   }
   return 0;
 }
@@ -8569,11 +8682,16 @@ static void draw_view_preview(int cx, int cy, int cw, int ch) {
   (void)ch;
 }
 
+static const char *settings_hint(void) {
+  return set_cat < 0 ? "▲▼  Choisir      ✕  Ouvrir      L1 R1  Sections"
+                     : "▲▼  Choisir      ◀ ▶  Modifier      ✕  Valider      ○  Retour      L1 R1  Sections";
+}
+
 static void draw_settings(void) {
   static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖" };
   static const char *LABEL[SR_COUNT] = {
     "État de la console", "Thème", "Galerie de thèmes", "Affichage des jeux", "Défilement des jaquettes", "Cover Flow infini", "Jaquettes", "Jaquettes officielles", "Économiseur d'écran", "Sons d'interface", "Style des sons", "Son de démarrage",
-    "Retour automatique", "Section Mes dossiers", "Éléments masqués", "Masquer l'IP", "Démarrage de Launcher5", "Mises à jour automatiques", "Mettre à jour",
+    "Retour automatique", "Section Mes dossiers", "Éléments masqués", "Masquer l'IP", "Mode de démarrage", "Mises à jour automatiques", "Mettre à jour",
     "Commandes de la manette", "Quitter vers l'accueil PS5", "Désinstaller Launcher5",
   };
   static const char *HELP[SR_COUNT] = {
@@ -8600,14 +8718,21 @@ static void draw_settings(void) {
     "Ferme le launcher et revient à l'accueil de la PS5",
     "Retire la tuile et le démarrage automatique  ·  remet ton autoload.txt",
   };
-  /* liste des reglages (defile si elle depasse l'ecran) */
-  if (set_row < set_top) set_top = set_row;
-  if (set_row >= set_top + SR_VISIBLE) set_top = set_row - SR_VISIBLE + 1;
-  int px = CAR_X, py = 165, pw = 1010, rh = 96;
-  draw_text(S.f22, tr("PARAMÈTRES"), px + 4, py - 8, S.th->accent, 0, 0);
-  for (int r = set_top; r < set_top + SR_VISIBLE && r < SR_COUNT; r++) {
-    int y = py + 26 + (r - set_top) * rh, on = r == set_row, quit = r == SR_QUIT;
-    if (quit) y += 14;
+  int home = set_cat < 0, count = home ? NSCAT + 1 : SCAT[set_cat].n;
+  int px = CAR_X, py = 165, pw = 1010, rh = home ? 96 : 90, y = py + 26 - rh;
+  char title[160];
+  if (home) snprintf(title, sizeof title, "%s", tr("PARAMÈTRES"));
+  else snprintf(title, sizeof title, "%s   ›   %s", tr("PARAMÈTRES"), tr(SCAT[set_cat].label));
+  draw_text(S.f22, title, px + 4, py - 8, S.th->accent, 0, pw);
+  for (int i = 0; i < count; i++) {
+    int r = home ? (i == NSCAT ? SR_QUIT : SR_COUNT) : SCAT[set_cat].it[i].row;
+    int on = i == (home ? set_home : set_pos), quit = r == SR_QUIT || r == SR_UNINSTALL;
+    const char *head = home ? NULL : SCAT[set_cat].it[i].head;
+    const char *icon = r < SR_COUNT ? ICON[r] : SCAT[i].icon, *label = r < SR_COUNT ? LABEL[r] : SCAT[i].label;
+    const char *help = r < SR_COUNT ? HELP[r] : SCAT[i].help;
+    y += rh;
+    if (head) { draw_text(S.f22, head, px + 8, y + 8, 0x9aa4b5, 0, pw - 20); y += 40; }   /* sous-categorie */
+    if (r == SR_QUIT) y += 14;
     uint32_t ac = quit ? 0xff4d6a : S.th->accent;
     if (on) {
       if (!S.lite) glow(px + 70, y + rh / 2 - 4, 140, ac, 70);
@@ -8616,17 +8741,22 @@ static void draw_settings(void) {
     } else fill_round(px, y, pw, rh - 10, 18, 0x05070b, 165);
     /* icone ronde */
     fill_round(px + 26, y + 15, 56, 56, 28, on ? ac : 0x1a2030, 255);
-    draw_text(S.f30, ICON[r], px + 54, y + 22, on ? 0x05070b : ac, 1, 0);
-    draw_text(S.f30, tr(LABEL[r]), px + 106, y + 12, quit ? 0xff8a9a : 0xffffff, 0, 560);
-    draw_text(S.f22, tr(HELP[r]), px + 108, y + 52, 0x9aa4b5, 0, 600);
+    draw_text(S.f30, icon, px + 54, y + 22, on ? 0x05070b : ac, 1, 0);
+    draw_text(S.f30, tr(label), px + 106, y + (home ? 12 : 8), quit ? 0xff8a9a : 0xffffff, 0, 560);
+    draw_text(S.f22, tr(help), px + 108, y + (home ? 52 : 46), 0x9aa4b5, 0, 600);
     /* valeur */
     char v[96]; int tog;
     Uint64 sv0 = SDL_GetPerformanceCounter();
     settings_value(r, v, sizeof v, &tog);
+    if (home && r == SR_COUNT && !strcmp(icon, "↻") && (UP.state == UP_AVAILABLE || UP.state == UP_READY))
+      settings_value(SR_UPDATE, v, sizeof v, &tog);   /* nouvelle version signalee des l'accueil */
     double svms = (SDL_GetPerformanceCounter() - sv0) * 1000.0 / SDL_GetPerformanceFrequency();
     if (svms > 30) plat_log("lenteur : parametre %d en %.0f ms", r, svms);
     int right = px + pw - 30, my = y + (rh - 10) / 2;
-    if (tog >= 0) {                              /* interrupteur */
+    if (r == SR_COUNT) {                         /* categorie : fleche, ✕ pour ouvrir */
+      draw_text(S.f36, "›", right, my - 26, on ? ac : 0x9aa4b5, 2, 0);
+      if (v[0]) draw_text(S.f26, v, right - 40, my - 17, ac, 2, 300);
+    } else if (tog >= 0) {                       /* interrupteur */
       int sw = 92, sh = 44, sx = right - sw;
       fill_round(sx, my - sh / 2, sw, sh, sh / 2, tog ? ac : 0x2a3142, 255);
       fill_round(tog ? sx + sw - sh + 4 : sx + 4, my - sh / 2 + 4, sh - 8, sh - 8, (sh - 8) / 2, 0xffffff, 255);
@@ -8640,14 +8770,8 @@ static void draw_settings(void) {
       } else draw_text(S.f26, v, right, my - 17, ac, 2, 300);
     }
   }
-  /* indicateur de defilement */
-  int lh = SR_VISIBLE * rh - 10, ly = py + 26;
-  fill_round(px + pw + 16, ly, 6, lh, 3, 0xffffff, 30);
-  int kh = lh * SR_VISIBLE / SR_COUNT, ky = ly + (lh - kh) * set_top / (SR_COUNT - SR_VISIBLE);
-  fill_round(px + pw + 16, ky, 6, kh, 3, S.th->accent, 220);
-
   /* carte de droite : apercu de l'affichage, sinon infos */
-  int cx = px + pw + 50, cw = W - CAR_X - cx, cy = py + 26, ch = SR_VISIBLE * rh + 4;
+  int cx = px + pw + 50, cw = W - CAR_X - cx, cy = py + 26, ch = 772;
   fill_round(cx, cy, cw, ch, 22, 0x05070b, 185);
   outline_round(cx, cy, cw, ch, 22, 1, 0xffffff, 30);
   if (set_row == SR_VIEW) {
@@ -9878,7 +10002,7 @@ static void handle(int in) {
   struct { int mode, sec, depth, sel, csel, fsel, color, kbr, kbc, row; size_t len; } a, b;
   Theme before = S.edit;
 #define SNAP(x) x.mode = S.mode; x.sec = S.sec; x.depth = S.depth; x.sel = *cur_sel(); x.csel = S.csel; x.fsel = S.fsel; \
-  x.color = S.color_sel; x.kbr = S.kb_row; x.kbc = S.kb_col; x.row = S.ed_row * 64 + set_row; x.len = strlen(S.kb_buf)
+  x.color = S.color_sel; x.kbr = S.kb_row; x.kbc = S.kb_col; x.row = S.ed_row * 64 + set_row + (set_cat + 1) * 8192 + set_home * 131072; x.len = strlen(S.kb_buf)
   SNAP(a);
   handle_inner(in);
   SNAP(b);
@@ -9890,6 +10014,7 @@ static void handle(int in) {
 }
 
 static void handle_inner(int in) {
+  if (S.mode == MODE_UPDATE) { update_input(in); return; }
   if (boot_job && in == IN_BACK) { boot_cancel = 1; return; }   /* ○ : annule les payloads au demarrage */
   if (S.mode == MODE_BROWSE && S.sec == SEC_MODS && in != IN_L1 && in != IN_R1 && in != IN_START) {
     mods_input(in);                              /* patchs de jeux */

@@ -81,7 +81,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 
 Pour revenir à ton ancien `autoload.txt` : **Paramètres › Démarrage de Launcher5 › Manuel**.
 
-**Désinstaller** : **Paramètres › Désinstaller Launcher5** remet ton `autoload.txt` d'origine et
+**Désinstaller** : **Paramètres › Console et aide › Désinstaller Launcher5** remet ton `autoload.txt` d'origine et
 retire la tuile (en gardant tes réglages ou en effaçant tout). Redémarre ensuite la console :
 la tuile disparaît de l'accueil.
 
@@ -117,7 +117,7 @@ Launcher5 ne fournit ni firmware, ni clés, ni jeux.
 
 ## Mises à jour
 Le launcher vérifie une fois par jour s'il existe une nouvelle version sur GitHub
-(Paramètres › Mises à jour automatiques). Dans **Paramètres › Mettre à jour**, ✕ la télécharge,
+(Paramètres › Mises à jour). Dans **Paramètres › Mises à jour › Mettre à jour**, ✕ la télécharge,
 vérifie son empreinte SHA-256 et l'installe : le launcher redémarre tout seul.
 
 La nouvelle version est enregistrée sur la console :
@@ -186,7 +186,7 @@ follows the console language (French, English, Spanish, German, Italian, Portugu
 `launcher5.elf` to your ELF loader (port 9021). A *Launcher5* tile is added to the PS5 home screen.
 That's it: you can play. Your previous `autoload.txt` is kept and backed up
 (*Settings › Launcher5 startup › Manual* restores it). If something is missing,
-*Settings › Console status › ✕ Fix everything* sets it all up again.
+*Settings › Console and help › Console status › ✕ Fix everything* sets it all up again.
 Coming from a previous version: accept the update offered in the launcher (or send the new
 `launcher5.elf`); your `autoload.txt` and settings are kept.
 
@@ -210,13 +210,13 @@ Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** 
 **Your own categories:** △ › Change category › + New category. **Theme gallery:** 45 wallpapers in 4K
 and full themes, installed with the controller.
 
-**Uninstall:** *Settings › Uninstall Launcher5* restores your original `autoload.txt` and removes
+**Uninstall:** *Settings › Console and help › Uninstall Launcher5* restores your original `autoload.txt` and removes
 the tile; restart the console and the tile is gone from the home screen.
 
 **Payload Manager:** to get Launcher5 there with its icon, add this source in its sources list:
 `https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`
 
-**Updates:** the launcher checks GitHub once a day; *Settings › Update* downloads the new version,
+**Updates:** the launcher checks GitHub once a day; *Settings › Updates › Update* downloads the new version,
 verifies its SHA-256 and installs it. It is saved on the console as `/data/launcher5/launcher5.elf`:
 **point your autoload to that file** so the console always starts the latest version.
 
