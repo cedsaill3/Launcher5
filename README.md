@@ -44,7 +44,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 - **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-switch))
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
-- **Galerie de thèmes** : 45 fonds 4K et thèmes complets à installer à la manette
+- **Galerie de thèmes** : 73 fonds 4K et thèmes complets à installer à la manette
 - Sections : Jeux PS5, Jeux PS4, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
 - **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
   « Jouer avec le patch »
@@ -207,7 +207,7 @@ Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** 
 
 **Always the latest kstuff-ng:** checked once a day, used at the next boot.
 
-**Your own categories:** △ › Change category › + New category. **Theme gallery:** 45 wallpapers in 4K
+**Your own categories:** △ › Change category › + New category. **Theme gallery:** 73 wallpapers in 4K
 and full themes, installed with the controller.
 
 **Uninstall:** *Settings › Console and help › Uninstall Launcher5* restores your original `autoload.txt` and removes
