@@ -45,6 +45,7 @@
 #include "i18n.h"
 #include "version.h"
 #include "sauve.h"
+#include "relais.h"
 
 #define DATA_DIR      "/data/launcher5"
 #define UI_PATH       DATA_DIR "/launcher5-ui.elf"
@@ -1649,9 +1650,49 @@ static void single_instance(void) {
   if (f) { fprintf(f, "%d\n", getpid()); fclose(f); }
 }
 
+/* Une ancienne copie vient d'etre lancee (Payload Manager, USB, PC) alors qu'une version plus
+   recente est deja sur la console : elle prend le relais avant d'afficher quoi que ce soit.
+   1 : c'est fait, cette copie s'arrete ; 0 : on continue normalement. */
+static int relay_newer(const char *base) {
+  static const char NEWER[] = DATA_DIR "/launcher5.elf", FAILED[] = DATA_DIR "/cache/relais_rate";
+  char v[24] = "", bad[24] = "", from[96];
+  FILE *f = fopen(DATA_DIR "/launcher5.version", "r");
+  if (f) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); v[strcspn(v, "\r\n")] = 0; }
+  if (!v[0] || relais_vercmp(v, L5_VERSION) <= 0) return 0;
+  f = fopen(FAILED, "r");
+  if (f) { if (!fgets(bad, sizeof bad, f)) bad[0] = 0; fclose(f); bad[strcspn(bad, "\r\n")] = 0; }
+  if (!strcmp(bad, v)) return 0;                 /* elle n'a pas demarre la derniere fois */
+  f = fopen(NEWER, "rb");
+  if (!f) return 0;
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  uint8_t *buf = n > 0 ? malloc((size_t)n) : NULL;
+  size_t got = buf ? fread(buf, 1, (size_t)n, f) : 0;
+  fclose(f);
+  if (!buf || got != (size_t)n || relais_version(buf, got, v, sizeof v) || relais_vercmp(v, L5_VERSION) <= 0) { free(buf); return 0; }
+  snprintf(from, sizeof from, "relais:%s", base);
+  char *av[] = { (char *)NEWER, (char *)"--spawned", from, NULL }, *ev[] = { NULL };
+  pid_t p = elfldr_spawn(DATA_DIR, -1, buf, av, ev);
+  free(buf);
+  logf("version %s deja sur la console : elle prend le relais (pid %d)", v, p);
+  for (int i = 0; p > 0 && i < 150; i++) {       /* elle ecrit son numero de processus en demarrant */
+    int now = 0;
+    usleep(100 * 1000);
+    if ((f = fopen(PID_PATH, "r"))) { if (fscanf(f, "%d", &now) != 1) now = 0; fclose(f); }
+    if (now == p) return 1;
+    if (!alive(p)) break;
+  }
+  if (p > 0 && alive(p)) kill(p, SIGKILL);
+  if ((f = fopen(FAILED, "w"))) { fprintf(f, "%s\n", v); fclose(f); }
+  logf("relais impossible : on garde la version " L5_VERSION);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   mkdir(DATA_DIR, 0755);
   t_start = time(NULL);
+  /* relais.c lit la version dans ce texte : ne pas le changer */
   logf("--- demarrage --- Launcher5 v" L5_VERSION " par " L5_AUTHOR);
   {
     int lang = 1;
@@ -1680,6 +1721,10 @@ int main(int argc, char **argv) {
     const char *a0 = argc > 0 && argv[0] ? argv[0] : "";
     const char *base = strrchr(a0, '/');
     base = base ? base + 1 : a0;
+    if (spawned && argc > 2 && argv[2] && !strncmp(argv[2], "relais:", 7)) {
+      spawned = after_update = 0;                /* relais d'une ancienne copie : vrai demarrage, meme origine */
+      base = argv[2] + 7;
+    } else if (!spawned && relay_newer(base)) return EXIT_SUCCESS;
     int chain = !spawned && *base && strcmp(base, "payload.elf");
     mkdir(DATA_DIR "/cache", 0755);
     if (chain) {

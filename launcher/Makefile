@@ -21,7 +21,7 @@ UI_LIBS := $(HB)/lib/libSDL2main.a $(HB)/lib/libSDL2_mixer.a $(HB)/lib/libvorbis
            -lSceSystemService -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad \
            -lSceKeyboard -lSceImeDialog -lkernel_sys -lm -lz -lbz2 -liconv
 
-UI_SRCS := src/main.c src/menu.c src/scan.c src/theme.c src/i18n.c src/platform_ps5.c src/font_data.c src/sha256.c src/sauve.c
+UI_SRCS := src/main.c src/menu.c src/scan.c src/theme.c src/i18n.c src/platform_ps5.c src/font_data.c src/sha256.c src/sauve.c src/pldmgr.c
 GPL_SRCS := gpl/pt.c gpl/elfldr.c gpl/hbldr.c gpl/fs_readfile.c
 
 # interface GPU (application native) : integree si elle a ete compilee dans build/gpu
@@ -33,12 +33,12 @@ all: build/launcher5.elf
 build:
 	mkdir -p build
 
-build/launcher5-ui.elf: $(UI_SRCS) src/menu.h src/platform.h src/theme.h src/i18n.h src/version.h src/sha256.h src/sauve.h | build
+build/launcher5-ui.elf: $(UI_SRCS) src/menu.h src/platform.h src/theme.h src/i18n.h src/version.h src/sha256.h src/sauve.h src/pldmgr.h | build
 	$(CC) $(CFLAGS) -o $@ $(UI_SRCS) $(UI_LIBS)
 	$(STRIP) --strip-debug $@
 
-build/launcher5.elf: src/bootstrap.c src/sauve.c src/sauve.h src/sha256.c src/i18n.c src/i18n.h src/version.h $(GPL_SRCS) build/launcher5-ui.elf assets/relay/param.json assets/relay/icon0.png $(wildcard assets/fonds/*.jpg) $(wildcard assets/boitiers/*.png) $(wildcard assets/musique/*.mp3) $(GPU_FILES)
-	$(CC) $(CFLAGS) $(GPU_FLAGS) -o $@ src/bootstrap.c src/sauve.c src/sha256.c src/i18n.c $(GPL_SRCS) $(HB)/lib/libsqlite3.a -lkernel_sys -lSceSystemService -lSceUserService -lSceAppInstUtil -lpthread
+build/launcher5.elf: src/bootstrap.c src/relais.c src/relais.h src/sauve.c src/sauve.h src/sha256.c src/i18n.c src/i18n.h src/version.h $(GPL_SRCS) build/launcher5-ui.elf assets/relay/param.json assets/relay/icon0.png $(wildcard assets/fonds/*.jpg) $(wildcard assets/boitiers/*.png) $(wildcard assets/musique/*.mp3) $(GPU_FILES)
+	$(CC) $(CFLAGS) $(GPU_FLAGS) -o $@ src/bootstrap.c src/relais.c src/sauve.c src/sha256.c src/i18n.c $(GPL_SRCS) $(HB)/lib/libsqlite3.a -lkernel_sys -lSceSystemService -lSceUserService -lSceAppInstUtil -lpthread
 	$(STRIP) --strip-debug $@
 
 clean:

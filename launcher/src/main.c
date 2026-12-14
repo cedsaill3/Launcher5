@@ -32,6 +32,7 @@ __attribute__((noreturn)) void l5_app_exit(int status);
 #include "version.h"
 #include "sha256.h"
 #include "sauve.h"
+#include "pldmgr.h"
 
 #ifdef HAVE_MIXER
 #include <SDL2/SDL_mixer.h>
@@ -171,7 +172,7 @@ static int sec_match(int sec, const App *a) {
 /* ------------------------------------------------------------------ */
 /* Etat                                                                */
 /* ------------------------------------------------------------------ */
-enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY, MODE_UPDATE, MODE_SAUVE };
+enum { MODE_BROWSE, MODE_CONTEXT, MODE_MOVE, MODE_KEYBOARD, MODE_PICKFOLDER, MODE_COLOR, MODE_THEME, MODE_INFO, MODE_CATALOG, MODE_HELP, MODE_GALLERY, MODE_UPDATE, MODE_SAUVE, MODE_PLDMGR };
 /* lignes de l'editeur de theme */
 enum { R_PRESET, R_LAYOUT, R_AUTO, R_ACCENT, R_ACCENT2, R_TOP, R_BOTTOM, R_BG, R_WALL, R_BGANIM, R_ART, R_FX, R_FXSPEED, R_GLOW, R_PART, R_PSTYLE,
        R_FALL, R_CASE, R_CORNERS, R_CLOCK, R_SFX, R_MUSIC, R_VOLUME, R_SAVE, R_DELETE, R_COUNT };
@@ -3309,6 +3310,7 @@ static void uninstall(int all);
 static void sauve_open(int restore);
 static void sauve_pick(int i);
 static void draw_sauve(void);
+static void draw_pm(void);
 static void sauve_poll(void);
 static void sauve_input(int in);
 static void autoload_mark(int on);
@@ -4263,6 +4265,7 @@ overlays:
   if (S.mode == MODE_HELP) draw_help();
   if (S.mode == MODE_UPDATE) draw_update();
   if (S.mode == MODE_SAUVE) draw_sauve();
+  if (S.mode == MODE_PLDMGR) draw_pm();
   if (S.mode == MODE_CATALOG) draw_catalog();
   if (S.mode == MODE_GALLERY) draw_gallery();
   if (S.mode == MODE_THEME) draw_theme_editor();
@@ -7729,10 +7732,140 @@ static void up_window(void) {                    /* a chaque image : ouverture e
   if (S.mode == MODE_UPDATE && up_auto && SDL_GetTicks() - up_open_t >= UP_WAIT * 1000) up_go();
 }
 
+/* ------------------------------------------------------------------ */
+/* Payload Manager : Launcher5 y est installe depuis sa source, avec    */
+/* son icone et ses mises a jour. Demande une seule fois.               */
+/* ------------------------------------------------------------------ */
+static struct {
+  SDL_mutex *mx;
+  PmInfo info;
+  SDL_atomic_t busy;                             /* installation en cours */
+  SDL_atomic_t done;                             /* 1 reussie, 2 ratee : a annoncer */
+  const char *err;
+  int ask, sel;                                  /* fenetre a ouvrir ; bouton choisi */
+  Uint32 t;
+} PM;
+
+static void pm_get(PmInfo *p) {
+  if (PM.mx) SDL_LockMutex(PM.mx);
+  *p = PM.info;
+  if (PM.mx) SDL_UnlockMutex(PM.mx);
+}
+static int pm_refresh(void) {
+  PmInfo p;
+  pm_look(&p);
+  SDL_LockMutex(PM.mx);
+  PM.info = p;
+  SDL_UnlockMutex(PM.mx);
+  return p.state;
+}
+
+/* au demarrage : attend Payload Manager (il peut s'ouvrir apres nous), met sa copie a jour s'il
+   est relie, sinon prepare la question */
+static int pm_watch(void *u) {
+  (void)u;
+  char mark[PATH_LEN];
+  int tries = 0;
+  up_path(mark, sizeof mark, "cache/payload-manager");
+  SDL_Delay(getenv("L5_PM_PORT") ? 200 : 8000);
+  for (int i = 0; i < 40 && pm_refresh() == PM_ABSENT; i++) SDL_Delay(15000);
+  PmInfo p;
+  pm_get(&p);
+  if (p.state == PM_LIBRE) {
+    if (access(mark, F_OK)) PM.ask = 1;          /* jamais demande */
+    return 0;
+  }
+  /* sa liste en ligne peut avoir quelques minutes de retard juste apres une sortie */
+  while (p.state == PM_RELIE && ver_cmp(p.ver, run_version()) < 0 && tries++ < 4) {
+    if (pm_update(p.slot) > 0) pm_refresh();
+    else SDL_Delay(5 * 60 * 1000);
+    pm_get(&p);
+  }
+  return 0;
+}
+static void pm_boot(void) {
+  if (!PM.mx && !(PM.mx = SDL_CreateMutex())) return;
+  SDL_Thread *t = SDL_CreateThread(pm_watch, "payload manager", NULL);
+  if (t) SDL_DetachThread(t);
+}
+
+static int pm_link_thread(void *u) {
+  (void)u;
+  PmInfo p;
+  pm_refresh();                                  /* etat du moment : la copie a pu changer */
+  pm_get(&p);
+  PM.err = p.state == PM_ABSENT ? "Payload Manager ne répond pas" : p.state == PM_RELIE ? NULL : pm_link(p.slot);
+  pm_refresh();
+  SDL_AtomicSet(&PM.busy, 0);
+  SDL_AtomicSet(&PM.done, PM.err ? 2 : 1);
+  return 0;
+}
+
+static void pm_open(void) { PM.ask = 0; PM.sel = 0; PM.t = SDL_GetTicks(); S.mode = MODE_PLDMGR; }
+
+static void pm_input(int in) {
+  if (SDL_AtomicGet(&PM.busy)) { if (in == IN_BACK) S.mode = MODE_BROWSE; return; }   /* ○ : la suite se fait derriere */
+  if (SDL_GetTicks() - PM.t < 600) return;       /* appui destine a l'ecran precedent */
+  if (in == IN_LEFT || in == IN_RIGHT) { PM.sel = in == IN_RIGHT; return; }
+  if (in != IN_OK && in != IN_BACK) return;
+  char mark[PATH_LEN];                           /* reponse donnee : la question ne revient plus toute seule */
+  up_path(mark, sizeof mark, "cache/payload-manager");
+  FILE *f = fopen(mark, "w");
+  if (f) fclose(f);
+  if (in == IN_BACK || PM.sel) { S.mode = MODE_BROWSE; toast(tr("Plus tard : Paramètres › Mises à jour")); return; }
+  SDL_AtomicSet(&PM.busy, 1);
+  SDL_Thread *t = SDL_CreateThread(pm_link_thread, "payload manager", NULL);
+  if (t) SDL_DetachThread(t);
+  else { SDL_AtomicSet(&PM.busy, 0); S.mode = MODE_BROWSE; }
+}
+
+static void draw_pm(void) {
+  int pw = 1080, ph = 500, px = (W - pw) / 2, py = (H - ph) / 2, cx = px + pw / 2, busy = SDL_AtomicGet(&PM.busy);
+  glass_panel(px, py, pw, ph);
+  draw_text(S.f48, "Ajouter à Payload Manager ?", cx, py + 44, 0xffffff, 1, pw - 100);
+  draw_text(S.f26, "Launcher5 y aura son icône et ses mises à jour.", cx, py + 140, 0xffffff, 1, pw - 100);
+  if (busy) {
+    int bw = pw - 200, bx = px + 100, by = py + 300, kw = bw / 4;
+    draw_text(S.f26, "Téléchargement…", cx, py + 232, 0xffffff, 1, pw - 100);
+    fill_round(bx, by, bw, 12, 6, 0xffffff, 40);
+    float k = (1 - cosf(SDL_GetTicks() % 2400 / 2400.0f * 6.2832f)) / 2;
+    fill_round(bx + (int)((bw - kw) * k), by, kw, 12, 6, S.th->accent, 255);
+    draw_text(S.f22, "○ continue en arrière-plan", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+    return;
+  }
+  draw_text(S.f22, "La source de Launcher5 y est ajoutée, et l'option « plusieurs sources » activée.", cx, py + 192, 0x9aa4b5, 1, pw - 80);
+  draw_text(S.f22, "Si une ancienne copie de Launcher5 y est rangée, la nouvelle prend sa place.", cx, py + 226, 0x9aa4b5, 1, pw - 80);
+  static const char *const LAB[2] = { "Oui", "Non" };
+  int bw = 400, bh = 76, gap = 40, bx = cx - bw - gap / 2, by = py + 312;
+  for (int i = 0; i < 2; i++) {
+    int x = bx + i * (bw + gap), on = PM.sel == i;
+    fill_round(x, by, bw, bh, bh / 2, on ? S.th->accent : 0x1b2130, on ? 255 : 220);
+    if (!on) outline_round(x, by, bw, bh, bh / 2, 2, 0xffffff, 50);
+    draw_text(S.f30, LAB[i], x + bw / 2, by + 18, on ? 0x0a0a12 : 0xffffff, 1, bw - 40);
+  }
+  draw_text(S.f22, "◀ ▶  Choisir      ✕  Valider      ○  Plus tard", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+}
+
+static void pm_poll(void) {                      /* a chaque image */
+  int d = SDL_AtomicGet(&PM.done);
+  if (d) {
+    SDL_AtomicSet(&PM.done, 0);
+    if (S.mode == MODE_PLDMGR) S.mode = MODE_BROWSE;
+    toast(tr(d == 1 ? "Launcher5 est dans Payload Manager" : PM.err));
+  }
+  /* la mise a jour de Launcher5 passe avant */
+  if (PM.ask && !up_ask && UP.state != UP_CHECKING && UP.state != UP_AVAILABLE && UP.state != UP_DOWNLOADING && UP.state != UP_READY &&
+      S.boot_done && !S.saver_on && !S.launching && !boot_job && S.mode == MODE_BROWSE) {
+    pm_open();
+    plat_log("Payload Manager : question affichee");
+  }
+}
+
 /* a chaque image : messages et installation demandee */
 static void autostart_sync(void);
 static void up_poll(void) {
   up_window();
+  pm_poll();
   if (SDL_AtomicGet(&up_boot_sync)) { SDL_AtomicSet(&up_boot_sync, 0); autostart_sync(); }
   if (!UP.mx || !UP.notify) return;
   UP.notify = 0;
@@ -7764,7 +7897,7 @@ static void up_poll(void) {
 /* Menu Parametres : une vraie liste de reglages + une carte d'infos    */
 /* ------------------------------------------------------------------ */
 enum { SR_STATUS, SR_THEME, SR_GALLERY, SR_VIEW, SR_SCROLL, SR_LOOP, SR_COVERS, SR_ONLINE, SR_SAVER, SR_SFX, SR_SFXPACK, SR_BOOT, SR_RETURN, SR_FOLDERS, SR_HIDDEN, SR_HIDEIP,
-       SR_AUTOSTART, SR_AUTOUPD, SR_UPDATE, SR_CONTROLS, SR_QUIT, SR_UNINSTALL, SR_BACKUP, SR_RESTORE, SR_COUNT };
+       SR_AUTOSTART, SR_AUTOUPD, SR_UPDATE, SR_CONTROLS, SR_QUIT, SR_UNINSTALL, SR_BACKUP, SR_RESTORE, SR_PLDMGR, SR_COUNT };
 static int autostart_state(void);
 static int as_cached;
 static int autostart_enable(char *msg, size_t mn);
@@ -7784,8 +7917,8 @@ static const SetCat SCAT[] = {
     { { "Dans le launcher", SR_SFX }, { NULL, SR_SFXPACK }, { "À l'ouverture", SR_BOOT } } },
   { "⚡", "Démarrage de Launcher5", "Lancement avec la console, retour après un jeu", 2,
     { { "À l'allumage de la console", SR_AUTOSTART }, { "À la fermeture d'un jeu", SR_RETURN } } },
-  { "↻", "Mises à jour", "Automatiques, ou vérifier maintenant", 2,
-    { { NULL, SR_AUTOUPD }, { NULL, SR_UPDATE } } },
+  { "↻", "Mises à jour", "Automatiques, ou vérifier maintenant", 3,
+    { { NULL, SR_AUTOUPD }, { NULL, SR_UPDATE }, { NULL, SR_PLDMGR } } },
   { "✚", "Console et aide", "État, sauvegarde sur USB, manette, désinstallation", 6,
     { { "Console", SR_STATUS }, { NULL, SR_HIDEIP }, { "Sauvegarde", SR_BACKUP }, { NULL, SR_RESTORE }, { "Aide", SR_CONTROLS }, { "Désinstallation", SR_UNINSTALL } } },
 };
@@ -7888,6 +8021,15 @@ static void settings_change(int d, int activate) {
     else if (UP.state == UP_AVAILABLE) up_start(1);
     else up_start(0);
     break;
+  case SR_PLDMGR: {                              /* ✕ : la meme fenetre qu'au premier demarrage */
+    if (!activate) break;
+    PmInfo p;
+    pm_get(&p);
+    if (SDL_AtomicGet(&PM.busy) || p.state == PM_LIBRE) pm_open();
+    else if (p.state == PM_RELIE) toast(tr("Launcher5 est dans Payload Manager"));
+    else toast(tr("Payload Manager ne répond pas"));
+    break;
+  }
   case SR_CONTROLS:
     if (activate) open_help(0);
     break;
@@ -8586,6 +8728,14 @@ static void settings_value(int r, char *v, size_t n, int *toggle) {
     default: snprintf(v, n, "v%s", run_version());
     }
     break;
+  case SR_PLDMGR: {
+    PmInfo p;
+    pm_get(&p);
+    if (SDL_AtomicGet(&PM.busy)) snprintf(v, n, "%s", tr("Téléchargement…"));
+    else if (p.state == PM_RELIE) snprintf(v, n, "v%s", p.ver);
+    else snprintf(v, n, "%s", tr(p.state == PM_LIBRE ? "Ajouter" : "Absent"));
+    break;
+  }
   default: v[0] = 0;
   }
 }
@@ -8713,12 +8863,12 @@ static const char *settings_hint(void) {
 }
 
 static void draw_settings(void) {
-  static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖", "⬆", "⬇" };
+  static const char *ICON[SR_COUNT] = { "✓", "◐", "▣", "▦", "⇄", "∞", "▯", "⬇", "☾", "♪", "♫", "★", "↺", "▤", "◌", "⊘", "⚡", "◷", "↻", "✚", "⌂", "✖", "⬆", "⬇", "▣" };
   static const char *LABEL[SR_COUNT] = {
     "État de la console", "Thème", "Galerie de thèmes", "Affichage des jeux", "Défilement des jaquettes", "Cover Flow infini", "Jaquettes", "Jaquettes officielles", "Économiseur d'écran", "Sons d'interface", "Style des sons", "Son de démarrage",
     "Retour automatique", "Section Mes dossiers", "Éléments masqués", "Masquer l'IP", "Mode de démarrage", "Mises à jour automatiques", "Mettre à jour",
     "Commandes de la manette", "Quitter vers l'accueil PS5", "Désinstaller Launcher5",
-    "Sauvegarder sur USB", "Restaurer depuis l'USB",
+    "Sauvegarder sur USB", "Restaurer depuis l'USB", "Payload Manager",
   };
   static const char *HELP[SR_COUNT] = {
     "✕ vérifie kstuff, ShadowMount, le démarrage  ·  et répare tout",
@@ -8745,6 +8895,7 @@ static void draw_settings(void) {
     "Retire la tuile et le démarrage automatique  ·  remet ton autoload.txt",
     "Réglages, favoris, temps de jeu, thèmes, images",
     "Remet une sauvegarde faite avec Launcher5",
+    "✕ y ajoute Launcher5, avec ses mises à jour",
   };
   int home = set_cat < 0, count = home ? NSCAT + 1 : SCAT[set_cat].n;
   int px = CAR_X, py = 165, pw = 1010, rh = home ? 96 : 90, y = py + 26 - rh;
@@ -10353,6 +10504,7 @@ static void handle(int in) {
 static void handle_inner(int in) {
   if (S.mode == MODE_UPDATE) { update_input(in); return; }
   if (S.mode == MODE_SAUVE) { sauve_input(in); return; }
+  if (S.mode == MODE_PLDMGR) { pm_input(in); return; }
   if (boot_job && in == IN_BACK) { boot_cancel = 1; return; }   /* ○ : annule les payloads au demarrage */
   if (S.mode == MODE_BROWSE && S.sec == SEC_MODS && in != IN_L1 && in != IN_R1 && in != IN_START) {
     mods_input(in);                              /* patchs de jeux */
@@ -10881,6 +11033,7 @@ int main(int argc, char **argv) {
   Uint64 last = SDL_GetPerformanceCounter();
   if (elevated) {   /* sans droits (bac a sable) : aucune action sur le demarrage ni mise a jour */
   up_boot();
+  pm_boot();                                     /* Payload Manager : sa copie suit, ou la question */
   autostart_sync();                              /* copie a jour dans ps5_autoloader */
   /* les payloads au demarrage sont envoyes par le bootstrap, avant l'ouverture de l'interface ;
      on lui ecrit ici les fichiers a jour (un payload mis a jour change de fichier) */

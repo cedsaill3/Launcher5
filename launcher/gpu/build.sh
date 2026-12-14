@@ -70,7 +70,7 @@ fi
 
 # 2) l'interface Launcher5 (meme code que la version classique, option L5_GPU)
 rm -rf "$OBJ"; mkdir -p "$OBJ"
-UI="main menu scan theme i18n platform_ps5 font_data sha256 sauve"
+UI="main menu scan theme i18n platform_ps5 font_data sha256 sauve pldmgr"
 for f in $UI; do
   $CC -std=gnu11 -O2 -fPIC -ffunction-sections -fdata-sections -w \
     -D__PS5__ -DHAVE_MIXER -DL5_GPU -DSDL_MAIN_HANDLED=1 $EXTRA \
