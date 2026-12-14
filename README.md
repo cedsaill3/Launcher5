@@ -2,11 +2,14 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.19 · [English below](#english)
+**par cedsaill** · v2.5.20 · [English below](#english)
 
-Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4 et Switch,
+Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii et Switch,
 les homebrews et les payloads. Au premier lancement, il installe kstuff et ShadowMount et
 s'ajoute au démarrage de la console.
+
+**Launcher5 charge directement les disques durs WBFS de la Wii** : branche ton disque sur la PS5, tes jeux
+apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 
 ![Prêt à jouer](docs/pret-a-jouer.jpg)
 
@@ -16,9 +19,9 @@ s'ajoute au démarrage de la console.
 
 ![Cover Flow](docs/coverflow.jpg)
 
-| Grille | Carrousel |
-|---|---|
-| ![Grille](docs/grille.jpg) | ![Carrousel](docs/carrousel.jpg) |
+| Grille | Carrousel | Éventail |
+|---|---|---|
+| ![Grille](docs/grille.jpg) | ![Carrousel](docs/carrousel.jpg) | ![Éventail](docs/eventail.jpg) |
 
 | Paramètres (avec aperçu) | Studio Thème |
 |---|---|
@@ -28,6 +31,10 @@ s'ajoute au démarrage de la console.
 |---|---|
 | ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
 
+| Jeux PS2 | Jeux Wii |
+|---|---|
+| ![Jeux PS2](docs/ps2.jpg) | ![Jeux Wii](docs/wii.jpg) |
+
 ![Galerie de thèmes](docs/galerie.jpg)
 
 ## Fonctions
@@ -36,16 +43,20 @@ s'ajoute au démarrage de la console.
 - **Toujours la dernière version de kstuff-ng** : vérifiée une fois par jour, en place à l'allumage suivant
 - **État de la console** (Paramètres) : kstuff, ShadowMount et démarrage vérifiés d'un coup d'œil,
   **✕ Tout réparer** remet tout en place
-- **3 affichages** au pavé tactile : Cover Flow, Grille, Carrousel
+- **4 affichages** au pavé tactile : Cover Flow, Grille, Carrousel, Éventail
 - **Jaquettes officielles** des jeux PS5, téléchargées toutes seules depuis la
   [base Launcher5](https://github.com/cedsaill3/Launcher5-covers) (marche même quand Sony est bloqué par DNS) ;
   boîtiers PS5 / PS4 pour les autres jeux, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
-  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, zone de la jaquette transparente)
+  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, `ps2.png`, `wii.png`, zone de la jaquette transparente)
 - **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-switch))
+- **Jeux PS2** : les jeux de PS5SX2 apparaissent avec leur jaquette et se lancent directement
+  avec ✕ ([configuration nécessaire](#jeux-ps2))
+- **Jeux Wii** : branche ton disque dur de Wii au format **WBFS**, Launcher5 le lit directement, sans
+  conversion ni copie ([configuration nécessaire](#jeux-wii))
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
 - **Galerie de thèmes** : 73 fonds 4K et thèmes complets à installer à la manette
-- Sections : Jeux PS5, Jeux PS4, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
+- Sections : Jeux PS5, Jeux PS4, Jeux PS2, Jeux Wii, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
 - **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
   « Jouer avec le patch »
 - **Xplorer** : parcourir les stockages (interne, USB, disque étendu), copier, déplacer, supprimer
@@ -117,6 +128,43 @@ Les jeux installés en **FPKG** n'ont pas besoin de ProsperoEden : range-les dan
 
 Launcher5 ne fournit ni firmware, ni clés, ni jeux.
 
+## Jeux PS2
+> **[PS5SX2](https://github.com/Swordpdf/PS5SX2) doit être installé et configuré** : Launcher5 n'est
+> pas un émulateur, il ouvre PS5SX2 directement sur le jeu choisi.
+
+1. Installe PS5SX2 et ouvre-le une fois : il crée ses dossiers.
+2. Ajoute **ton BIOS PS2**, extrait de ta propre console, et tes jeux :
+
+| Dossier sur la PS5 | Contenu |
+|---|---|
+| `/data/PCSX2/bios/` | ton BIOS PS2 |
+| `/data/PCSX2/games/` | tes jeux (`.iso`, `.chd`, `.cso`, `.zso`) |
+
+3. Rouvre Launcher5 : tes jeux sont dans **Jeux PS2**. ✕ lance le jeu ; quitte-le avec
+   **L1 + R1 + pavé tactile** pour revenir dans Launcher5.
+
+Les jeux placés dans un dossier `games` sur un disque USB sont trouvés aussi. Si tu as choisi d'autres
+dossiers dans PS5SX2, Launcher5 les suit. Les jaquettes viennent de PS5SX2 ou de la base
+[ps2-covers](https://github.com/xlenore/ps2-covers).
+
+Launcher5 ne fournit ni BIOS, ni jeux.
+
+## Jeux Wii
+> **[Porpoise](https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5) doit être installé** :
+> Launcher5 n'est pas un émulateur, il ouvre Porpoise directement sur le jeu choisi.
+
+1. Installe Porpoise et ouvre-le une fois : il crée ses dossiers.
+2. Branche ton **disque dur de Wii** au format **WBFS**, tel quel. La PS5 ne reconnaît pas ce format,
+   Launcher5 le lit lui-même : pas de conversion, pas de copie, et rien n'est écrit sur le disque.
+3. Ouvre Launcher5 : tes jeux sont dans **Jeux Wii**, avec leur nom et leur jaquette. ✕ lance le jeu ;
+   quand tu le quittes depuis le menu de Porpoise, tu reviens dans Launcher5.
+
+Garde le disque branché pendant la partie. Les jeux en fichiers (`.wbfs`, `.iso`, `.rvz`, `.wia`, `.ciso`)
+sur un disque USB sont trouvés aussi, par exemple dans un dossier `wbfs` ou `games`.
+Les noms et les jaquettes viennent de [GameTDB](https://www.gametdb.com).
+
+Launcher5 ne fournit aucun jeu.
+
 ## Mises à jour
 Le launcher vérifie une fois par jour s'il existe une nouvelle version sur GitHub
 (Paramètres › Mises à jour). Dans **Paramètres › Mises à jour › Mettre à jour**, ✕ la télécharge,
@@ -177,10 +225,14 @@ et restent la propriété de leurs auteurs.
 
 ## English
 
-**Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4
-and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
+**Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4,
+PS2, Wii and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
 itself to the console startup.
-Official covers, Cover Flow, grid, carousel, animated themes, sounds, folders, music, a file explorer
+
+**Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
+with no conversion and no copy.
+
+Official covers, Cover Flow, grid, carousel, fan, animated themes, sounds, folders, music, a file explorer
 (Xplorer: copy, move and delete games and files between storages), GPU rendering in 4K at 60 fps. The interface
 follows the console language (French, English, Spanish, German, Italian, Portuguese).
 
@@ -196,6 +248,10 @@ Coming from a previous version: accept the update offered in the launcher (or se
 |---|---|
 | ![Switch 1](docs/switch1-en.jpg) | ![Switch 2](docs/switch2-en.jpg) |
 
+| PS2 games | Wii games |
+|---|---|
+| ![PS2 games](docs/ps2-en.jpg) | ![Wii games](docs/wii-en.jpg) |
+
 ![Theme gallery](docs/galerie-en.jpg)
 
 **Switch games:** games from ProsperoEden show up in Launcher5 and start directly with ✕.
@@ -206,6 +262,19 @@ so it checks the setup, then reopen Launcher5. A different folder chosen in Pros
 (*Settings › Game files*) is followed.
 Games installed as **FPKG** do not need ProsperoEden: move them to **Switch 1** or **Switch 2** with
 △ › Change category. Launcher5 does not provide firmware, keys or games.
+
+**PS2 games:** games from [PS5SX2](https://github.com/Swordpdf/PS5SX2) show up with their cover and start
+directly with ✕. **PS5SX2 must be installed first**: open it once, then put **your own PS2 BIOS** in
+`/data/PCSX2/bios/` and your games (`.iso`, `.chd`, `.cso`, `.zso`) in `/data/PCSX2/games/` or in a `games`
+folder on a USB drive, and reopen Launcher5. **L1 + R1 + touchpad** leaves the game and returns to Launcher5.
+Launcher5 does not provide a BIOS or games.
+
+**Wii games:** plug in your **WBFS** Wii hard drive as it is: Launcher5 reads it directly, with no conversion and
+no copy, and never writes to it. **[Porpoise](https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5)
+must be installed first** and opened once. Your games show up in **Wii games** with their name and cover; ✕ starts
+the game, and quitting it from the Porpoise menu returns to Launcher5. Keep the drive plugged in while playing.
+Game files (`.wbfs`, `.iso`, `.rvz`, `.wia`, `.ciso`) on a USB drive are found too. Names and covers come from
+[GameTDB](https://www.gametdb.com). Launcher5 does not provide games.
 
 **Always the latest kstuff-ng:** checked once a day, used at the next boot.
 
@@ -225,7 +294,7 @@ the tile; restart the console and the tile is gone from the home screen.
 verifies its SHA-256 and installs it. It is saved on the console as `/data/launcher5/launcher5.elf`:
 **point your autoload to that file** so the console always starts the latest version.
 
-**Controls:** touchpad = Cover Flow / Grid / Carousel · L1/R1 = sections · ✕ play · △ options ·
+**Controls:** touchpad = Cover Flow / Grid / Carousel / Fan · L1/R1 = sections · ✕ play · △ options ·
 □ move · OPTIONS quick menu · ○ back.
 
 **Custom covers:** put `<game ID>.jpg` in `/data/launcher5/jaquettes/` over FTP.

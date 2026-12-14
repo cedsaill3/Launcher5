@@ -39,6 +39,9 @@ int plat_launch(Menu *m, App *a, char *msg, size_t msglen);
 
 /* Recherche du contenu (commun aux deux plateformes) */
 void scan_all(Menu *m);
+void scan_wii_titles(Menu *m);                   /* noms officiels des jeux Wii (cache/wii-noms-fr.txt) */
+void wii_titles_path(char *out, size_t n);
+const char *wii_emulator(Menu *m);               /* application qui ouvre les jeux Wii, NULL si absente */
 int scan_folder_title(const char *dir, char *title, size_t n);
 int payload_excluded(const char *name);
 int payload_hidden(const char *name);     /* outils de developpement… : masques */   /* byepervisor, HyperHEN… : jamais affiches ni lances */

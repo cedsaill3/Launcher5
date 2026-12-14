@@ -25,11 +25,13 @@ enum {
   KIND_SYSTEM,      /* raccourci systeme (parametres, accueil PS5) */
   KIND_SWITCH,      /* jeu Switch (dossier des jeux de ProsperoEden) */
   KIND_SWITCH2,     /* jeu Switch 2 */
+  KIND_PS2,         /* jeu PS2 (dossiers de jeux de PS5SX2) */
+  KIND_WII,         /* jeu Wii (disque dur WBFS, fichiers .wbfs) */
   KIND_COUNT
 };
 
 /* Presentation des jeux */
-enum { VIEW_FLOW, VIEW_GRID, VIEW_CLASSIC, VIEW_COUNT };
+enum { VIEW_FLOW, VIEW_GRID, VIEW_CLASSIC, VIEW_FAN, VIEW_COUNT };
 #define SFX_PACKS 5
 #define BOOT_SOUNDS 6
 
@@ -39,7 +41,7 @@ enum { VIEW_FLOW, VIEW_GRID, VIEW_CLASSIC, VIEW_COUNT };
 #define APPF_INSTALLED 4   /* installe comme application : se lance par son identifiant */
 
 /* Categorie choisie a la main (△ › Changer de catégorie), a la place du classement automatique */
-enum { CAT_AUTO, CAT_PS5, CAT_PS4, CAT_MEDIA, CAT_HOMEBREW, CAT_EMU, CAT_SWITCH, CAT_SWITCH2, CAT_COUNT };
+enum { CAT_AUTO, CAT_PS5, CAT_PS4, CAT_MEDIA, CAT_HOMEBREW, CAT_EMU, CAT_SWITCH, CAT_SWITCH2, CAT_PS2, CAT_WII, CAT_COUNT };
 /* puis les categories creees par l'utilisateur : CAT_COUNT + 0..UCAT_MAX-1 */
 #define UCAT_MAX 8
 #define CAT_MAX (CAT_COUNT + UCAT_MAX)
@@ -65,7 +67,9 @@ typedef struct App {
   long long box_sig;         /* jaquette perso vue lors de la fabrication */
   int  box_pref;             /* jaquette deja preparee sur le disque (prechargement) */
   char desc[160];            /* payload : description (fiche du gestionnaire de payloads) */
-  char cat[48], ver[24];     /* payload : categorie et version ; jeu Switch : cat = emulateur qui l'ouvre */
+  char cat[48], ver[24];     /* payload : categorie et version ; jeu Switch ou PS2 : cat = emulateur qui l'ouvre */
+  int  dup;                  /* double d'une autre application : numero de celle-ci + 1, sinon 0 */
+  char serial[16];           /* jeu PS2 : numero du disque (SLES-50330), vide si inconnu ; jeu Wii : RMGP01 */
 } App;
 
 typedef struct Node {

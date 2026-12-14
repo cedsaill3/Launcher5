@@ -133,25 +133,25 @@ static const char *PALETTE_NAMES[] = {
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
 enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS,
-       SEC_NX, SEC_NX2, SEC_USER, SEC_COUNT = SEC_USER + UCAT_MAX };   /* SEC_USER… : categories de l'utilisateur */
+       SEC_NX, SEC_NX2, SEC_PS2, SEC_WII, SEC_USER, SEC_COUNT = SEC_USER + UCAT_MAX };   /* SEC_USER… : categories de l'utilisateur */
 static const char *SEC_NAMES[SEC_COUNT] = {
   "Mes dossiers", "Favoris", "Jeux PS5", "Jeux PS4", "Médias", "Homebrews", "Émulateurs", "Payloads", "Plus joués",
-  "Récents", "Mods", "Xplorer", "Paramètres", "Switch 1", "Switch 2"
+  "Récents", "Mods", "Xplorer", "Paramètres", "Switch 1", "Switch 2", "Jeux PS2", "Jeux Wii"
 };
 /* ordre d'affichage des sections (« Mes dossiers » apres les emulateurs) */
-static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_NX, SEC_NX2,
+static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_PS2, SEC_WII, SEC_NX, SEC_NX2,
                                           SEC_USER, SEC_USER + 1, SEC_USER + 2, SEC_USER + 3, SEC_USER + 4, SEC_USER + 5, SEC_USER + 6, SEC_USER + 7,
                                           SEC_MEDIA, SEC_HB, SEC_EMU, SEC_HOME, SEC_PAYLOAD,
                                           SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS };
 static int sec_pos(int s) { int i = 0; while (i < SEC_COUNT - 1 && SEC_ORDER[i] != s) i++; return i; }
 /* sections triees par nom : saut par lettre (L2 / R2) */
 #define SEC_SORTED_BY_NAME(s) ((s) != SEC_HOME && (s) != SEC_RECENT && (s) != SEC_TOP)
-static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE", "SWITCH 1", "SWITCH 2" };
+static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE", "SWITCH 1", "SWITCH 2", "PS2", "WII" };
 #define IS_NX(k) ((k) == KIND_SWITCH || (k) == KIND_SWITCH2)
-static const char *VIEW_NAMES[VIEW_COUNT] = { "Cover Flow", "Grille", "Carrousel" };
+static const char *VIEW_NAMES[VIEW_COUNT] = { "Cover Flow", "Grille", "Carrousel", "Éventail" };
 
 /* Un contenu peut apparaitre dans plusieurs sections (ex. VLC : Homebrews et Medias) */
-static const int CAT_SEC[CAT_COUNT] = { -1, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_NX, SEC_NX2 };
+static const int CAT_SEC[CAT_COUNT] = { -1, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_NX, SEC_NX2, SEC_PS2, SEC_WII };
 static int cat_sec(int c) { return c < CAT_COUNT ? CAT_SEC[c] : SEC_USER + c - CAT_COUNT; }
 static int sec_match(int sec, const App *a) {
   if (a->forced != CAT_AUTO) return sec == cat_sec(a->forced);   /* categorie choisie a la main : celle-la seulement */
@@ -165,6 +165,8 @@ static int sec_match(int sec, const App *a) {
   case SEC_SYS: return a->kind == KIND_SYSTEM;
   case SEC_NX: return a->kind == KIND_SWITCH;
   case SEC_NX2: return a->kind == KIND_SWITCH2;
+  case SEC_PS2: return a->kind == KIND_PS2;
+  case SEC_WII: return a->kind == KIND_WII;
   }
   return 0;
 }
@@ -603,7 +605,7 @@ static int app_tag(App *a, int f) {
 
 static const char *sec_name(int s) { return s >= SEC_USER ? S.menu.ucats[s - SEC_USER] : SEC_NAMES[s]; }
 static const char *sec_icon(int s) {              /* categorie de l'utilisateur : ses premieres lettres */
-  static const char *const ICON[SEC_USER] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙", "NS", "NS2" };
+  static const char *const ICON[SEC_USER] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙", "NS", "NS2", "PS2", "WII" };
   static char b[UCAT_MAX][16];
   if (s < SEC_USER) return ICON[s];
   char *o = b[s - SEC_USER];
@@ -681,6 +683,8 @@ static int pay_ours(const App *a) {
 }
 /* copie d'un autre gestionnaire remplacee par celle de Launcher5 (meme nom) : masquee */
 static int pay_shadowed(const App *a) {
+  if (a->dup && a->dup <= S.menu.napps)          /* homebrew en double : montre seulement si l'autre est masque */
+    return !menu_is_hidden(&S.menu, S.menu.apps[a->dup - 1].id);
   if (a->kind != KIND_PAYLOAD || pay_ours(a)) return 0;
   for (int i = 0; i < S.menu.napps; i++) {
     const App *o = &S.menu.apps[i];
@@ -835,6 +839,10 @@ static void compute_vibe(App *a, SDL_Surface *src) {
 static SDL_Texture *cover(App *a) {
   if (a->tex || a->tex_failed) return a->tex;
   SDL_Surface *s = a->icon[0] ? IMG_Load(a->icon) : NULL;
+  if (s && (a->kind0 == KIND_PS2 || a->kind0 == KIND_WII) && s->h > s->w) {   /* jaquette verticale : le haut, au format carre */
+    SDL_Surface *q = SDL_CreateRGBSurfaceWithFormat(0, s->w, s->w, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (q) { SDL_BlitSurface(s, &(SDL_Rect){ 0, 0, s->w, s->w }, q, NULL); SDL_FreeSurface(s); s = q; }
+  }
   if (s) {
     if (!a->has_vibe) compute_vibe(a, s);
     a->tex = SDL_CreateTextureFromSurface(S.r, s);
@@ -875,7 +883,8 @@ static void drop_tiles(App *a);
 static struct {
   SDL_mutex *mx;
   int busy, done, custom, online, offline, prefetch;
-  char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN];
+  char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN], serial[16];
+  int ps2;                                       /* 1 : jeu PS2, 2 : jeu Wii */
   SDL_Surface *out;
 } BX;
 
@@ -1004,6 +1013,93 @@ static int covers_index(void) {
 }
 
 /* Jaquette de la base. 1 : trouvee, 0 : ce jeu n'en a pas, -1 : pas de reseau */
+static int cover_part(const char *url, SDL_Surface **out, int front) {
+  unsigned char *d; size_t n;
+  long code = plat_https_get(url, &d, &n, 4 << 20);
+  if (!code) return -1;
+  if (code != 200) return 0;
+  SDL_Surface *s = argb(IMG_Load_RW(SDL_RWFromConstMem(d, (int)n), 1));
+  free(d);
+  if (!s) return 0;
+  SDL_Surface *b = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
+  SDL_Rect r = crop_to(s, BOXW, BOXH);
+  if (front && s->w > s->h) {                    /* boite depliee (dos, tranche, devant) : le devant, a droite */
+    int fw = s->h * 135 / 190;
+    r.x = s->w - fw + (fw - r.w) / 2;
+  }
+  if (b) stretch_smooth(s, r, b, NULL);
+  SDL_FreeSurface(s);
+  if (!b) return 0;
+  *out = b;
+  return 1;
+}
+static int cover_from(const char *url, SDL_Surface **out) { return cover_part(url, out, 0); }
+
+/* Jaquette d'un jeu Wii, par son identifiant : base GameTDB, dans la langue de la console si
+   elle existe, sinon celle du disque */
+static int wii_cover(const char *id, SDL_Surface **out) {
+  static const char *const MINE[L_COUNT] = { "FR", "EN", "ES", "DE", "IT", "PT" };
+  const char *c = id[3] == 'E' || id[3] == 'N' ? "US" : id[3] == 'J' ? "JA" : id[3] == 'K' ? "KO" : id[3] == 'D' ? "DE" : id[3] == 'F' ? "FR"
+                : id[3] == 'I' ? "IT" : id[3] == 'S' ? "ES" : MINE[i18n_lang()];
+  const char *try[4] = { c, "EN", "US", "JA" };
+  const char *e = getenv("L5_WII_COVERS_URL");
+  *out = NULL;
+  for (int k = 0; k < 2; k++)
+    for (int i = 0; i < 4; i++) {
+      if (i && !strcmp(try[i], c)) continue;
+      char url[256];
+      snprintf(url, sizeof url, "%s%s/%s/%s.png", e && *e ? e : "https://art.gametdb.com/wii/", k ? "cover" : "coverfullHQ", try[i], id);
+      int r = cover_part(url, out, 1);
+      if (r) return r;
+    }
+  return 0;
+}
+
+/* Noms officiels des jeux Wii (GameTDB), redemandes chaque mois */
+static struct { SDL_atomic_t state; } WN;        /* 0 a faire, 1 en cours, 2 recus, 3 fini */
+static int wii_names_thread(void *u) {
+  static const char *const CODE[L_COUNT] = { "FR", "EN", "ES", "DE", "IT", "PT" };
+  char p[PATH_LEN], tmp[PATH_LEN + 8], url[128];
+  (void)u;
+  wii_titles_path(p, sizeof p);
+  snprintf(tmp, sizeof tmp, "%s.tmp", p);
+  snprintf(url, sizeof url, "https://www.gametdb.com/wiitdb.txt?LANG=%s", CODE[i18n_lang()]);
+  unsigned char *d; size_t n;
+  long code = plat_https_get(url, &d, &n, 4 << 20);
+  int ok = 0;
+  if (code == 200) {
+    FILE *f = n > 10000 ? fopen(tmp, "w") : NULL;
+    if (f) { ok = fwrite(d, 1, n, f) == n; ok &= !fclose(f); if (ok) ok = !rename(tmp, p); else remove(tmp); }
+  }
+  if (code) free(d);
+  plat_log("noms des jeux Wii : %s", ok ? "recus" : "pas recus, ceux du disque sont gardes");
+  SDL_AtomicSet(&WN.state, ok ? 2 : 3);
+  return 0;
+}
+static void wii_names_tick(void) {
+  int s = SDL_AtomicGet(&WN.state);
+  if (s == 2) { scan_wii_titles(&S.menu); SDL_AtomicSet(&WN.state, 3); }
+  if (s) return;
+  int any = 0;
+  for (int i = 0; i < S.menu.napps && !any; i++) any = S.menu.apps[i].kind0 == KIND_WII;
+  if (!any || !S.menu.covers_online) return;
+  char p[PATH_LEN];
+  wii_titles_path(p, sizeof p);
+  if (recent_file(p, 30)) { SDL_AtomicSet(&WN.state, 3); return; }
+  SDL_AtomicSet(&WN.state, 1);
+  SDL_Thread *t = SDL_CreateThread(wii_names_thread, "noms wii", NULL);
+  if (t) SDL_DetachThread(t); else SDL_AtomicSet(&WN.state, 3);
+}
+
+/* Jaquette d'un jeu PS2, par le numero de son disque : la meme base que PS5SX2 */
+static int ps2_cover(const char *serial, SDL_Surface **out) {
+  char url[256];
+  const char *e = getenv("L5_PS2_COVERS_URL");
+  *out = NULL;
+  snprintf(url, sizeof url, "%s%s.jpg", e && *e ? e : "https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/", serial);
+  return cover_from(url, out);
+}
+
 static int official_cover(const char *id, SDL_Surface **out) {
   *out = NULL;
   if (strlen(id) != 9) return 0;                 /* PPSA01234 */
@@ -1019,31 +1115,21 @@ static int official_cover(const char *id, SDL_Surface **out) {
   if (!concept[0]) return 0;
   char url[256];
   snprintf(url, sizeof url, "%sc/%s.jpg", covers_url(), concept);
-  unsigned char *d; size_t n;
-  long code = plat_https_get(url, &d, &n, 4 << 20);
-  if (!code) return -1;
-  if (code != 200) return 0;
-  SDL_Surface *s = argb(IMG_Load_RW(SDL_RWFromConstMem(d, (int)n), 1));
-  free(d);
-  if (!s) return 0;
-  SDL_Surface *b = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
-  if (b) stretch_smooth(s, crop_to(s, BOXW, BOXH), b, NULL);
-  SDL_FreeSurface(s);
-  if (!b) return 0;
-  *out = b;
-  return 1;
+  return cover_from(url, out);
 }
 
 static int box_worker(void *u) {
   (void)u;
   for (;;) {
-    char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN];
+    char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN], serial[16] = "";
+    int ps2 = 0;
     SDL_LockMutex(BX.mx);
     int go = BX.busy && !BX.done, online = BX.online;
     if (go) {
       memcpy(id, BX.id, sizeof id); memcpy(bg, BX.bg, sizeof bg); memcpy(icon, BX.icon, sizeof icon);
       memcpy(mine, BX.mine, sizeof mine); memcpy(cache, BX.cache, sizeof cache);
       memcpy(off, BX.off, sizeof off); memcpy(none, BX.none, sizeof none);
+      memcpy(serial, BX.serial, sizeof serial); ps2 = BX.ps2;
     }
     SDL_UnlockMutex(BX.mx);
     if (!go) { SDL_Delay(15); continue; }
@@ -1056,13 +1142,19 @@ static int box_worker(void *u) {
         SDL_FreeSurface(s);
         s = d; custom = 1;
       }
-    if (!s && online) {                          /* jaquette officielle : en cache, sinon telechargee */
+    if (!s && ps2 && icon[0] && (s = argb(IMG_Load(icon)))) {   /* jaquette PS2 deja prise par PS5SX2 */
+      SDL_Surface *d = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
+      if (d) stretch_smooth(s, crop_to(s, BOXW, BOXH), d, NULL);
+      SDL_FreeSurface(s);
+      if ((s = d)) custom = 2;
+    }
+    if (!s && online && (!ps2 || serial[0])) {   /* jaquette officielle : en cache, sinon telechargee */
       if (access(off, R_OK) == 0) {
         s = argb(IMG_Load(off));
         if (s && (s->w != BOXW || s->h != BOXH)) { SDL_FreeSurface(s); s = NULL; }
       }
       if (!s && !BX.offline && !recent_file(none, 7)) {   /* « pas de jaquette » redemande chaque semaine */
-        int r = official_cover(id, &s);
+        int r = ps2 == 2 ? wii_cover(serial, &s) : ps2 ? ps2_cover(serial, &s) : official_cover(id, &s);
         if (r > 0) { IMG_SaveJPG(s, off, 90); plat_log("jaquette officielle : %s", id); }
         else if (r == 0) { FILE *f = fopen(none, "w"); if (f) fclose(f); }   /* pas de jaquette : on ne redemande pas */
         else { BX.offline = 1; plat_log("jaquettes officielles : pas d'acces a la base (GitHub)"); }
@@ -1117,6 +1209,8 @@ static int box_submit(App *a, int prefetch) {
     snprintf(BX.id, sizeof BX.id, "%s", a->id);
     snprintf(BX.bg, sizeof BX.bg, "%s", a->bg);
     snprintf(BX.icon, sizeof BX.icon, "%s", a->icon);
+    snprintf(BX.serial, sizeof BX.serial, "%s", a->serial);
+    BX.ps2 = a->kind0 == KIND_PS2 ? 1 : a->kind0 == KIND_WII ? 2 : 0;
     snprintf(BX.mine[0], sizeof BX.mine[0], "%s/jaquettes/%s.jpg", plat_data_dir(), sid);
     snprintf(BX.mine[1], sizeof BX.mine[1], "%s/jaquettes/%s.png", plat_data_dir(), sid);
     snprintf(BX.cache, sizeof BX.cache, "%s/cache/%s.box.jpg", plat_data_dir(), sid);   /* modele boitier */
@@ -1169,7 +1263,7 @@ static void box_poll(void) {
   if (s) SDL_FreeSurface(s);
 }
 
-/* jaquette perso ajoutee, changee ou retiree (Forge5, FTP) : on la refait */
+/* jaquette perso ajoutee, changee ou retiree (FTP) : on la refait */
 static void box_check_custom(void) {
   if (!BOXES) return;
   for (int i = 0; i < S.menu.napps; i++) {
@@ -1215,12 +1309,12 @@ static void box_title(App *a, int w, int h) {
 static uint32_t mix_color(uint32_t c, uint32_t t, float k);
 /* contenu d'une jaquette boite (w x h) dans la cible de rendu courante :
    un boitier en plastique bleu, la jaquette dedans, bandeau PS5 / PS4 en haut */
-/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, switch.png, switch2.png, homebrew.png, autre.png (PNG dont la zone
+/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, switch.png, switch2.png, ps2.png, wii.png, homebrew.png, autre.png (PNG dont la zone
    de la jaquette est transparente). La fenetre est reperee toute seule dans l'image. */
-static struct { SDL_Texture *t, *sp; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[7];
+static struct { SDL_Texture *t, *sp; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[9];
 
 static void case_img_forget(void) {
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < 9; i++) {
     if (CASEIMG[i].t) SDL_DestroyTexture(CASEIMG[i].t);
     if (CASEIMG[i].sp) SDL_DestroyTexture(CASEIMG[i].sp);
     memset(&CASEIMG[i], 0, sizeof CASEIMG[i]);
@@ -1231,10 +1325,10 @@ static int case_img(App *a) {                    /* numero de l'image du boitier
   /* homebrews : homebrew.png ; payloads : payload.png, sinon celui des homebrews ;
      sans image, le boitier dessine (rouge pour les homebrews) */
   int k = a->kind == KIND_PS5 ? 0 : a->kind == KIND_PS4 ? 1 : a->kind == KIND_HOMEBREW ? 3 : a->kind == KIND_PAYLOAD ? 4
-        : IS_NX(a->kind) ? (a->kind == KIND_SWITCH2 ? 6 : 5) : 2;
+        : IS_NX(a->kind) ? (a->kind == KIND_SWITCH2 ? 6 : 5) : a->kind == KIND_PS2 ? 7 : a->kind == KIND_WII ? 8 : 2;
   for (;;) {
   if (!CASEIMG[k].tried) {
-    static const char *const NAMES[7] = { "ps5", "ps4", "autre", "homebrew", "payload", "switch", "switch2" };
+    static const char *const NAMES[9] = { "ps5", "ps4", "autre", "homebrew", "payload", "switch", "switch2", "ps2", "wii" };
     CASEIMG[k].tried = 1;
     char path[PATH_LEN];
     SDL_Surface *s = NULL;
@@ -1270,7 +1364,7 @@ static int case_img(App *a) {                    /* numero de l'image du boitier
     }
   }
   if (k == 4 && !CASEIMG[4].t) { k = 3; continue; }   /* payloads : boitier des homebrews */
-  if (k >= 5 && !CASEIMG[k].t) { k = 2; continue; }       /* Switch : autre.png, sinon le boitier dessine */
+  if (k >= 5 && !CASEIMG[k].t) { k = 2; continue; }       /* Switch, PS2 : autre.png, sinon le boitier dessine */
   break;
   }
   return CASEIMG[k].t ? k : -1;
@@ -1340,7 +1434,7 @@ static void draw_box_contents(App *a, int w, int h) {
   }
   uint32_t cb, cl, cd, cr;
   int ca = 255;                                  /* opacite du plastique */
-  switch (hb && cs != CASE_NONE ? -1 : IS_NX(a->kind) && cs != CASE_NONE && cs != CASE_STEEL ? -2 : cs) {
+  switch (hb && cs != CASE_NONE ? -1 : (IS_NX(a->kind) || a->kind == KIND_WII) && cs != CASE_NONE && cs != CASE_STEEL ? -2 : cs) {
   case -2:          cb = 0xe8ebef; cl = 0xffffff; cd = 0x98a1ac; cr = 0xffffff; break;   /* Switch : plastique clair */
   case -1:          cb = 0xc81e24; cl = 0xff8a8a; cd = 0x6e0b0e; cr = 0xffb0b0; break;
   case CASE_BLACK:  cb = 0x15171c; cl = 0x4a505c; cd = 0x050608; cr = 0x6a717e; break;
@@ -1377,6 +1471,7 @@ static void draw_box_contents(App *a, int w, int h) {
   SDL_Texture *art = box_art(a);
   int kind = a->box_state == 2 ? a->box_custom : 0;   /* 0 fabriquee, 1 perso, 2 officielle */
   int band = kind != 1 && cs != CASE_STEEL;      /* le steelbook n'a pas de bandeau */
+  if ((a->kind == KIND_PS2 || a->kind == KIND_WII) && kind == 2) band = 0;   /* ces jaquettes ont deja le leur */
   int bh = band ? ih * 10 / 100 : 0;
   if (art && kind == 2) {                        /* officielle : l'image sous le bandeau */
     int tw, th;
@@ -1405,7 +1500,7 @@ static void draw_box_contents(App *a, int w, int h) {
         uint32_t col = mix_color(0x0a3a9c, 0x168fd9, t);
         fill_round(x, 0, 3, bh, 0, col, 255);
       }
-    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : IS_NX(a->kind) ? 0xe01020
+    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0
                          : shade(S.th->accent, 0.8f), 255);
     fill_round(0, bh, iw, 2, 0, a->kind == KIND_PS5 ? 0x1a1a22 : 0xffffff, a->kind == KIND_PS5 ? 60 : 200);
     uint32_t tc = a->kind == KIND_PS5 ? 0x0a0a12 : 0xffffff;
@@ -2399,7 +2494,7 @@ static void meta_line(Entry *e, char *meta, size_t n) {
   } else if (e->app->kind == KIND_SYSTEM) {
     static const char *DESC[][2] = {
       { "cfg:theme", "Couleurs, fond d'écran, particules, musique : crée ton propre thème" },
-      { "cfg:view", "Cover Flow, Grille ou Carrousel  ·  aussi avec le pavé tactile" },
+      { "cfg:view", "Cover Flow, Grille, Carrousel ou Éventail  ·  aussi avec le pavé tactile" },
       { "cfg:return", "Revenir au launcher tout seul quand tu fermes un jeu" },
       { "cfg:folders", "Affiche la section où tu ranges tes jeux dans tes dossiers" },
       { "cfg:hidden", "Montre ou cache les jeux que tu as masqués" },
@@ -2716,10 +2811,10 @@ static int case_spine(App *a, uint32_t *body, uint32_t *band) {
   case CASE_PHOTO: { int k = case_img(a); *body = k >= 0 ? CASEIMG[k].edge : 0x1a56d6; break; }
   default: *body = 0x1a56d6; break;
   }
-  if (IS_NX(a->kind) && cs != CASE_STEEL && (cs != CASE_PHOTO || case_img(a) < 0)) *body = 0xdfe3e8;   /* plastique clair */
+  if ((IS_NX(a->kind) || a->kind == KIND_WII) && cs != CASE_STEEL && (cs != CASE_PHOTO || case_img(a) < 0)) *body = 0xdfe3e8;   /* plastique clair */
   if (cs == CASE_STEEL) *band = *body;
   else *band = a->kind == KIND_PS5 ? 0xf4f4f6 : a->kind == KIND_PS4 ? 0x0a3a9c
-             : a->kind == KIND_HOMEBREW ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : shade(S.base->accent, 0.8f);
+             : a->kind == KIND_HOMEBREW ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0 : shade(S.base->accent, 0.8f);
   return 1;
 }
 
@@ -2921,10 +3016,8 @@ static void border_run(int x, int y, int w, int h, uint32_t c) {
   }
 }
 
-static void draw_flow(void) {
-  WHERE("dessin : cover flow");
-  int sel = *cur_sel();
-  int loop = flow_looping(), nent = S.nentries;
+/* position des jaquettes : rejoint en douceur le jeu choisi (Cover Flow et eventail) */
+static void flow_scroll(int sel) {
   /* mode de defilement (Parametres) : normal, doux, rapide, elastique (ressort amorti) */
   static float vel;
   int st = S.menu.scroll_style & 3;
@@ -2943,6 +3036,13 @@ static void draw_flow(void) {
   float target_cx = S.mode == MODE_THEME ? (W - 860) / 2.0f : W / 2.0f;
   if (S.flow_cx == 0) S.flow_cx = target_cx;
   S.flow_cx += (target_cx - S.flow_cx) * ease(0.15f);
+}
+
+static void draw_flow(void) {
+  WHERE("dessin : cover flow");
+  int sel = *cur_sel();
+  int loop = flow_looping(), nent = S.nentries;
+  flow_scroll(sel);
 
   /* sur PS5 (dessin sans carte graphique) on dessine moins de jaquettes */
   float maxrel = S.lite ? 3.6f : 6.5f, reflrel = S.lite ? 1.5f : 7.0f;
@@ -3066,11 +3166,70 @@ static void draw_flow(void) {
   }
 }
 
+/* Eventail : les boitiers en arc, comme le theme Loader GX, dans l'interface Launcher5 */
+static void draw_fan(void) {
+  WHERE("dessin : eventail");
+  int sel = *cur_sel(), loop = flow_looping(), nent = S.nentries, n = 0;
+  flow_scroll(sel);
+  float maxrel = S.lite ? 4.6f : 5.6f, R = 1500, lim = loop ? (nent - 1) / 2.0f + 0.49f : 99;
+  FlowItem items[32];
+  for (int i = (int)floorf(S.scroll) - 6; i <= (int)floorf(S.scroll) + 7 && n < 32; i++) {
+    if (!loop && (i < 0 || i >= nent)) continue;
+    float rel = i - S.scroll;
+    if (fabsf(rel) > maxrel || fabsf(rel) > lim) continue;
+    items[n].i = loop ? ((i % nent) + nent) % nent : i; items[n].rel = rel; n++;
+  }
+  qsort(items, n, sizeof items[0], cmp_flow);
+  for (int k = 0; k < n; k++) {
+    int i = items[k].i;
+    Entry *e = &S.entries[i];
+    float rel = items[k].rel, a = fabsf(rel), th = rel * 0.128f, t = a < 1 ? a : 1;
+    float sc = 1.0f - 0.2f * t - (a > 1 ? 0.02f * (a - 1) : 0);
+    int w = (int)(FLOW * sc), h = TH(w), center = i == sel && a < 0.5f, moving = S.mode == MODE_MOVE && i == sel;
+    float x = S.flow_cx + R * sinf(th), y = FLOW_CY + R * (1 - cosf(th)) + (moving ? 8 * sinf(S.frame * 0.25f) : 0);
+    if (x + w < 0 || x - w > W) continue;
+    if (S.mode == MODE_THEME && x - w / 2 > W - ED_W - 30) continue;   /* cachee par le studio de theme */
+    int alpha = a > maxrel - 1 ? (int)(255 * (maxrel - a)) : 255, b = (int)(255 - 60 * t - (a > 1 ? (a - 1) * 16 : 0));
+    if (alpha <= 4) continue;
+    if (moving) {                                /* en deplacement seulement : sinon ni halo ni contour */
+      float pulse = 0.5f + 0.5f * sinf(S.frame * 0.08f);
+      uint32_t gc = 0xffc53d;
+      if (S.lite) {
+        SDL_SetTextureColorMod(S.tile_glow, (gc >> 16) & 255, (gc >> 8) & 255, gc & 255);
+        SDL_SetTextureAlphaMod(S.tile_glow, (Uint8)ga((int)(110 + 40 * pulse)));
+        int gs = TILE_SEL * 8 / 5;
+        SDL_Rect gd = { (int)x - gs / 2, FLOW_CY - gs / 2, gs, gs };
+        SDL_RenderCopy(S.r, S.tile_glow, NULL, &gd);
+      } else glow((int)x, FLOW_CY, (int)(w * (0.85f + 0.08f * pulse)), gc, ga(150));
+    }
+    SDL_Texture *tex = e->is_folder ? folder_tex(e->node) : tile_tex(e->app, FLOW, TH(FLOW));
+    SDL_Rect d = { (int)(x - w / 2.0f), (int)(y - h / 2.0f), w, h };
+    if (center) drop_shadow((int)x, (int)(y + h / 2.0f), w, h, 120);
+    if (tex) {
+      SDL_SetTextureColorMod(tex, (Uint8)b, (Uint8)b, (Uint8)b);
+      SDL_SetTextureAlphaMod(tex, (Uint8)alpha);
+      if (a < 0.001f) SDL_RenderCopy(S.r, tex, NULL, &d);
+      else SDL_RenderCopyEx(S.r, tex, NULL, &d, th * 57.2958f, NULL, SDL_FLIP_NONE);
+      SDL_SetTextureColorMod(tex, 255, 255, 255);
+      SDL_SetTextureAlphaMod(tex, 255);
+    } else if (e->is_folder) draw_folder_tile(e->node, d.x, d.y, w, h);
+    if (center && a < 0.05f) {
+      int rad = tile_rad() * w / TILE_SEL;
+      if (!e->is_folder && menu_is_hidden(&S.menu, e->app->id)) {
+        fill_round(d.x, d.y, w, h, rad, 0x000000, 160);
+        draw_text(S.f26, "masqué", d.x + w / 2, d.y + h / 2 - 16, 0xcccccc, 1, 0);
+      }
+      if (!e->is_folder && menu_is_fav(&S.menu, e->app->id)) fav_badge(d.x, d.y, w);
+      if (moving) outline_round(d.x - 4, d.y - 4, w + 8, h + 8, rad + 4, 4, 0xffc53d, 255);
+    }
+  }
+}
+
 /* Titre et infos sous le cover flow */
 static void draw_flow_info(Entry *e) {
   S.hero_anim += (1 - S.hero_anim) * ease(0.14f);
   int a = (int)(255 * S.hero_anim), cx = (int)S.flow_cx, y = 790 + (int)(16 * (1 - S.hero_anim));
-  int maxw = S.mode == MODE_THEME ? 980 : 1500;
+  int maxw = S.mode == MODE_THEME ? 980 : S.menu.view == VIEW_FAN ? 1000 : 1500;
   if (!e) {
     draw_text_a(S.f48, S.sec == SEC_HOME && S.depth ? "Ce dossier est vide" : "Rien à afficher ici", cx, FLOW_CY - 40, 0xffffff, 1, maxw, a);
     draw_text_a(S.f26, search_q[0] ? "Aucun résultat  ·  ○ pour effacer la recherche" : S.sec == SEC_HOME ? "Range des jeux dedans avec △ › Ranger dans un dossier." : EMPTY_HINT,
@@ -3701,18 +3860,18 @@ static void gx_tri(float x0, float y0, float x1, float y1, float x2, float y2, u
 }
 
 /* un chiffre d'afficheur a 7 segments (allumes en gris fonce, eteints en gris clair) */
-static void gx_digit(int x, int y, int w, int h, int d, uint32_t on, uint32_t off) {
+static void gx_digit(int x, int y, int w, int h, int d, uint32_t on, uint32_t off, int offa) {
   static const unsigned char SEG[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
   int t = w / 6, hh = h / 2;
   SDL_Rect r[7] = {
     { x + t, y, w - 2 * t, t }, { x + w - t, y + t, t, hh - t }, { x + w - t, y + hh, t, hh - t },
     { x + t, y + h - t, w - 2 * t, t }, { x, y + hh, t, hh - t }, { x, y + t, t, hh - t }, { x + t, y + hh - t / 2, w - 2 * t, t },
   };
-  for (int i = 0; i < 7; i++) fill_round(r[i].x, r[i].y, r[i].w, r[i].h, t / 2, (SEG[d % 10] >> i) & 1 ? on : off, 255);
+  for (int i = 0; i < 7; i++) fill_round(r[i].x, r[i].y, r[i].w, r[i].h, t / 2, (SEG[d % 10] >> i) & 1 ? on : off, (SEG[d % 10] >> i) & 1 ? 255 : offa);
 }
 
 static SDL_Texture *gx_bg_tex, *gx_bar_tex;
-static int gx_bg_ver = -1;
+static int gx_bg_ver = -1, gx_wall;               /* gx_wall : image de fond a la place du fond clair */
 
 static void gx_build_bg(void) {
   if (gx_bg_tex && gx_bar_tex && gx_bg_ver == S.th_ver) return;
@@ -3729,6 +3888,7 @@ static void gx_build_bg(void) {
     SDL_RenderFillRect(S.r, &r);
   }
   SDL_Texture *wp = wallpaper();                  /* image choisie dans le studio : a la place du fond clair */
+  gx_wall = wp != NULL;
   if (wp) {
     int iw, ih;
     SDL_QueryTexture(wp, NULL, NULL, &iw, &ih);
@@ -3821,7 +3981,8 @@ static void gx_toolbar(void) {
       outline_round(cxl + 3, y + 2, cw - 6, ch - 4, 14, 2, S.base->accent, 255);
     }
     if (i) fill_round(cxl, y + 10, 2, ch - 20, 1, 0xc4c7cc, 255);
-    draw_text(strlen(sec_icon(s)) > 2 ? S.f22 : S.f30, sec_icon(s), cxl + cw / 2, y + (strlen(sec_icon(s)) > 2 ? 17 : 12), s == S.sec ? 0x3d4248 : 0x8a9097, 1, cw - 8);
+    int word = isalnum((unsigned char)sec_icon(s)[0]) || strlen(sec_icon(s)) > 2;   /* lettres : meme taille partout */
+    draw_text(word ? S.f22 : S.f30, sec_icon(s), cxl + cw / 2, y + (word ? 17 : 12), s == S.sec ? 0x3d4248 : 0x8a9097, 1, cw - 8);
     i++;
   }
 }
@@ -3915,7 +4076,10 @@ static void draw_gx(Entry *e) {
   /* nom du jeu et horloge a afficheur */
   if (e) {
     const char *nm = e->is_folder ? e->node->name : menu_display_name(&S.menu, e->app);
-    draw_text(S.f36, nm, W / 2, 688, shade(mix_color(ac, 0x3a4652, 0.55f), 1.0f), 1, 1300);
+    if (gx_wall) {                               /* lisible sur toute image : blanc, ombre noire */
+      for (int o = 1; o <= 3; o++) draw_text_a(S.f36, nm, W / 2 + o, 688 + o, 0x000000, 1, 1300, 150);
+      draw_text(S.f36, nm, W / 2, 688, 0xffffff, 1, 1300);
+    } else draw_text(S.f36, nm, W / 2, 688, shade(mix_color(ac, 0x3a4652, 0.55f), 1.0f), 1, 1300);
     char fb[48];
     const char *ft = fresh_tag(e, fb, sizeof fb);
     if (ft) {
@@ -3928,16 +4092,19 @@ static void draw_gx(Entry *e) {
   struct tm *tm = localtime(&now);
   int hh = tm->tm_hour, mm = tm->tm_min, dw = 46, dh = 78, gap = 14, total = dw * 4 + gap * 3 + 26;
   int x0 = W / 2 - total / 2, y0 = 752;
-  uint32_t on = 0x7d828a, off = 0xd9dbdf;
+  uint32_t on = 0x5b6068, off = 0xd9dbdf;
+  int offa = 255;
+  if (gx_wall) { on = 0xffffff; off = 0xffffff; offa = 22; }   /* image de fond : chiffres blancs sur un cadran sombre */
   if (S.th->clock == CLOCK_12) { hh %= 12; if (!hh) hh = 12; }
   if (S.th->clock != CLOCK_HIDDEN) {
-    gx_digit(x0, y0, dw, dh, hh / 10, on, off);
-    gx_digit(x0 + dw + gap, y0, dw, dh, hh % 10, on, off);
-    int colon = (SDL_GetTicks() / 500) % 2 ? on : off, cxp = x0 + 2 * (dw + gap) + 2;
-    fill_round(cxp, y0 + 20, 9, 9, 4, colon, 255);
-    fill_round(cxp, y0 + 50, 9, 9, 4, colon, 255);
-    gx_digit(x0 + 2 * (dw + gap) + 26, y0, dw, dh, mm / 10, on, off);
-    gx_digit(x0 + 3 * (dw + gap) + 26, y0, dw, dh, mm % 10, on, off);
+    if (gx_wall) fill_round(x0 - 24, y0 - 12, total + 48, dh + 24, 18, 0x0a0d13, 165);
+    gx_digit(x0, y0, dw, dh, hh / 10, on, off, offa);
+    gx_digit(x0 + dw + gap, y0, dw, dh, hh % 10, on, off, offa);
+    int lit = (SDL_GetTicks() / 500) % 2, cxp = x0 + 2 * (dw + gap) + 2;
+    fill_round(cxp, y0 + 20, 9, 9, 4, lit ? on : off, lit ? 255 : offa);
+    fill_round(cxp, y0 + 50, 9, 9, 4, lit ? on : off, lit ? 255 : offa);
+    gx_digit(x0 + 2 * (dw + gap) + 26, y0, dw, dh, mm / 10, on, off, offa);
+    gx_digit(x0 + 3 * (dw + gap) + 26, y0, dw, dh, mm % 10, on, off, offa);
   }
   /* espace libre et nombre de jeux */
   static Uint32 last; static long long free_mb = -1;
@@ -4185,7 +4352,7 @@ static void draw(void) {
       App *r = resume_app();
       int s = !r ? -1 : r->forced != CAT_AUTO ? cat_sec(r->forced) : r->kind == KIND_PS5 ? SEC_PS5 : r->kind == KIND_PS4 ? SEC_PS4
             : r->kind == KIND_HOMEBREW ? SEC_HB : r->kind == KIND_MEDIA ? SEC_MEDIA
-            : r->kind == KIND_SWITCH ? SEC_NX : r->kind == KIND_SWITCH2 ? SEC_NX2 : -1;
+            : r->kind == KIND_SWITCH ? SEC_NX : r->kind == KIND_SWITCH2 ? SEC_NX2 : r->kind == KIND_PS2 ? SEC_PS2 : r->kind == KIND_WII ? SEC_WII : -1;
       if (s >= 0 && S.sec_has[s]) S.sec = s; else want_resume = 0;
     }
   }
@@ -4243,6 +4410,7 @@ static void draw(void) {
     else switch (S.menu.view) {
     case VIEW_GRID: if (S.sec == SEC_SYS) draw_settings(); else draw_grid(); break;
     case VIEW_CLASSIC: if (S.sec == SEC_SYS) draw_settings(); else { draw_hero(e); draw_carousel(); } break;
+    case VIEW_FAN: if (S.sec == SEC_SYS) draw_settings(); else { draw_fan(); draw_flow_info(e); } break;
     default: if (S.sec == SEC_SYS) draw_settings(); else { draw_flow(); draw_flow_info(e); } break;
     }
     SDL_RenderSetViewport(S.r, NULL);
@@ -4551,7 +4719,7 @@ static void draw_help(void) {
     return;
   }
   static const char *const STEP[][2] = {
-    { "Ajouter des payloads", "OPTIONS › Catalogue de payloads, ou copie tes .elf dans /data/payloads (FTP, Forge5). Une image du même nom devient son icône." },
+    { "Ajouter des payloads", "OPTIONS › Catalogue de payloads, ou copie tes .elf dans /data/payloads (FTP). Une image du même nom devient son icône." },
     { "Les lancer à chaque allumage", "Déjà en place : kstuff-ng et ShadowMountPlus. Pour en ajouter : △ sur un payload › Envoyer au démarrage." },
     { "Démarrer avec le jailbreak", "Paramètres › Démarrage de Launcher5 › Autoloader ou Plugin OnionHEN. Envoi une fois par allumage, avant le launcher." },
     { "Payloads noyau  ⚠", "kstuff, etaHEN… : seulement au démarrage. Les envoyer depuis le launcher fait planter la console." },
@@ -6312,7 +6480,7 @@ static void change_section(int dir) {
 
 /* Cover Flow infini : seulement en navigation (pas en deplacement d'un jeu), 2 jeux ou plus */
 static int flow_looping(void) {
-  return S.menu.flow_loop && S.menu.view == VIEW_FLOW && S.mode == MODE_BROWSE && !GXMODE && !XMBMODE && S.nentries >= 2;
+  return S.menu.flow_loop && (S.menu.view == VIEW_FLOW || S.menu.view == VIEW_FAN) && S.mode == MODE_BROWSE && !GXMODE && !XMBMODE && S.nentries >= 2;
 }
 static void move_cursor(int dx, int dy) {
   if (S.mode == MODE_CONTEXT) { S.csel = (S.csel + dy + S.nchoices) % S.nchoices; return; }
@@ -8751,13 +8919,14 @@ static App *pv_app(int i) {                      /* i-eme jeu de la console (en 
   return NULL;
 }
 
+static float pv_angle;                           /* inclinaison (eventail) */
 static void pv_tile(int i, int x, int y, int s, int alpha) {   /* s : largeur, hauteur TH(s) */
   App *a = pv_app(i);
   SDL_Texture *t = a ? tile_tex(a, TILE, TH(TILE)) : NULL;
   if (t) {
     SDL_Rect d = { x, y, s, TH(s) };
     SDL_SetTextureAlphaMod(t, (Uint8)alpha);
-    SDL_RenderCopy(S.r, t, NULL, &d);
+    SDL_RenderCopyEx(S.r, t, NULL, &d, pv_angle, NULL, SDL_FLIP_NONE);
     SDL_SetTextureAlphaMod(t, 255);
   } else {
     static const uint32_t C[4] = { 0x2b86c5, 0xb26bff, 0xff3cac, 0x00b4d8 };
@@ -8770,6 +8939,7 @@ static void draw_view_preview(int cx, int cy, int cw, int ch) {
     "Jaquettes en 3D, le jeu choisi au centre",
     "Toute ta collection d'un coup d'œil",
     "Une rangée façon accueil PS5",
+    "Les boîtiers en arc, façon Loader GX",
   };
   int v = S.menu.view, tx = cx + 40;
   draw_text(S.f22, tr("APERÇU"), tx, cy + 30, S.th->accent, 0, 0);
@@ -8816,6 +8986,22 @@ static void draw_view_preview(int cx, int cy, int cw, int ch) {
         pv_tile(j, x, y, s, 255 - (int)(fminf(ad, 3) * 55));
       }
     fill_round(mx - (int)(260 * sc), my + TH(cs) / 2 + (int)(50 * sc), (int)(520 * sc), (int)(26 * sc), 4, 0xffffff, 200);
+  } else if (v == VIEW_FAN) {
+    float R = 1500 * sc;
+    int mx = sx + sw / 2, my = sy + (int)(FLOW_CY * sc);
+    for (int dist = 5; dist >= 0; dist--)
+      for (int sgn = -1; sgn <= 1; sgn += 2) {
+        if (!dist && sgn > 0) continue;
+        int j = (int)floorf(center) + sgn * dist;
+        float d = j - center, ad = fabsf(d), th = d * 0.128f;
+        int s = (int)(FLOW * sc * (1 - 0.2f * (ad < 1 ? ad : 1)));
+        int x = mx + (int)(R * sinf(th)) - s / 2, y = my + (int)(R * (1 - cosf(th))) - TH(s) / 2;
+        if (ad < 0.5f) glow(x + s / 2, y + TH(s) / 2, TH(s), ac, 70);
+        pv_angle = th * 57.2958f;
+        pv_tile(j, x, y, s, 255 - (int)(fminf(ad, 3) * 30));
+        pv_angle = 0;
+      }
+    fill_round(mx - (int)(260 * sc), my + (int)((TH(FLOW) / 2 + 125) * sc), (int)(520 * sc), (int)(26 * sc), 4, 0xffffff, 200);
   } else if (v == VIEW_GRID) {
     int cell = (int)(GRID_CELL * sc), gap = (int)(GRID_GAP * sc), rowh = (int)(GRID_ROWH * sc);
     int x0 = sx + (sw - (GRID_COLS * cell + (GRID_COLS - 1) * gap)) / 2;
@@ -8845,7 +9031,7 @@ static void draw_view_preview(int cx, int cy, int cw, int ch) {
   SDL_RenderSetClipRect(S.r, NULL);
   outline_round(sx, sy, sw, sh, 4, 1, 0xffffff, 40);
 
-  /* les trois choix, celui en cours en couleur */
+  /* les quatre choix, celui en cours en couleur */
   int py = sy + sh + 40, bw = (sw - 20) / VIEW_COUNT;
   for (int i = 0; i < VIEW_COUNT; i++) {
     int bx = sx + i * (bw + 10), on = i == v;
@@ -8874,7 +9060,7 @@ static void draw_settings(void) {
     "✕ vérifie kstuff, ShadowMount, le démarrage  ·  et répare tout",
     "◀ ▶ change de thème  ·  ✕ ouvre le Studio Thème",
     "Thèmes complets et fonds d'écran 4K à télécharger",
-    "Cover Flow, Grille ou Carrousel  ·  aperçu à droite",
+    "Cover Flow, Grille, Carrousel ou Éventail  ·  aperçu à droite",
     "Normal, Doux, Rapide ou Élastique (petit rebond à l'arrivée)",
     "Après le dernier jeu, on repart au premier, sans fin",
     "Boîtes verticales ou icônes carrées",
@@ -10817,12 +11003,17 @@ static void import_sessions(void) {
 /* liste des jeux reecrite par le bootstrap (jeu installe, FPKG, dump monte par
    ShadowMount ou Kraken) : les nouveaux arrivent sans relancer le launcher */
 static long long apps_sig;
-static void apps_path(char *p, size_t n) { snprintf(p, n, "%s/apps.json", plat_data_dir()); }
+static long long games_sig(void) {               /* applications, puis jeux Wii (disque branche) */
+  char p[PATH_LEN];
+  snprintf(p, sizeof p, "%s/apps.json", plat_data_dir());
+  long long s = file_sig(p);
+  snprintf(p, sizeof p, "%s/cache/wii.txt", plat_data_dir());
+  return s ? s * 31 + file_sig(p) : 0;
+}
 
 static void check_new_games(void) {
-  char p[PATH_LEN];
-  apps_path(p, sizeof p);
-  long long sig = file_sig(p);
+  long long sig = games_sig();
+  wii_names_tick();
   if (!sig || sig == apps_sig || S.mode != MODE_BROWSE || S.launching) return;
   apps_sig = sig;
   int before = S.menu.napps;
@@ -10830,7 +11021,7 @@ static void check_new_games(void) {
   int added = 0;
   const char *name = NULL;
   for (int i = before; i < S.menu.napps; i++)
-    if (S.menu.apps[i].kind == KIND_PS5 || S.menu.apps[i].kind == KIND_PS4) { added++; name = S.menu.apps[i].title; }
+    if (S.menu.apps[i].kind == KIND_PS5 || S.menu.apps[i].kind == KIND_PS4 || S.menu.apps[i].kind == KIND_WII) { added++; name = S.menu.apps[i].title; }
   if (S.menu.napps == before) return;
   menu_merge_new_apps(&S.menu);
   plat_log("liste des jeux : %d application(s) ajoutee(s)", S.menu.napps - before);
@@ -10945,7 +11136,7 @@ int main(int argc, char **argv) {
   }
 
   scan_all(&S.menu);
-  { char ap[PATH_LEN]; apps_path(ap, sizeof ap); apps_sig = file_sig(ap); }
+  apps_sig = games_sig();
   snprintf(S.menu_path, sizeof S.menu_path, "%s/menu.json", plat_data_dir());
   S.menu.saver = 5;                     /* economiseur apres 5 min par defaut */
   S.menu.boxes = 1;                     /* jaquettes boites par defaut */
@@ -10958,8 +11149,8 @@ int main(int argc, char **argv) {
   {
     int n[KIND_COUNT] = { 0 };
     for (int i = 0; i < S.menu.napps; i++) if (S.menu.apps[i].kind >= 0 && S.menu.apps[i].kind < KIND_COUNT) n[S.menu.apps[i].kind]++;
-    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads, %d jeux Switch, %d jeux Switch 2", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW],
-             n[KIND_PAYLOAD], n[KIND_SWITCH], n[KIND_SWITCH2]);
+    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads, %d jeux Switch, %d jeux Switch 2, %d jeux PS2, %d jeux Wii", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW],
+             n[KIND_PAYLOAD], n[KIND_SWITCH], n[KIND_SWITCH2], n[KIND_PS2], n[KIND_WII]);
   }
   /* theme : theme.json (complet), sinon le theme fourni du meme nom */
   {

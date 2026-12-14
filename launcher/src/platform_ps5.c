@@ -204,13 +204,23 @@ int plat_launch(Menu *m, App *a, char *msg, size_t n) {
     snprintf(msg, n, tr("Lancement de « %s »…"), name);
     plat_log("demande de lancement : %s", a->id);
     return 0;
-  case KIND_SWITCH: case KIND_SWITCH2: {
-    /* le bootstrap ouvre ProsperoEden en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
+  case KIND_WII: {
+    char who[ID_LEN * 2 + 16];
+    const char *emu = wii_emulator(m);
+    if (!emu) { snprintf(msg, n, "%s", tr("Installe Porpoise pour lancer les jeux Wii")); return -1; }
+    snprintf(who, sizeof who, "%s %s", emu, a->id);
+    if (write_request("wii", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    snprintf(msg, n, tr("Lancement de « %s »…"), name);
+    plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
+    return 0;
+  }
+  case KIND_SWITCH: case KIND_SWITCH2: case KIND_PS2: {
+    /* le bootstrap ouvre l'emulateur en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
     char who[ID_LEN * 2 + 16];
     snprintf(who, sizeof who, "%s %s", a->cat, a->id);
-    if (write_request("switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    if (write_request(kind == KIND_PS2 ? "ps2" : "switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
     snprintf(msg, n, tr("Lancement de « %s »…"), name);
-    plat_log("demande de lancement Switch : %s (%s)", a->path, who);
+    plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
     return 0;
   }
   case KIND_HOMEBREW:

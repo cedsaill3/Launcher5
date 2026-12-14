@@ -43,6 +43,7 @@
 #include "../gpl/hbldr.h"
 #include "../gpl/elfldr.h"
 #include "i18n.h"
+#include "wii.h"
 #include "version.h"
 #include "sauve.h"
 #include "relais.h"
@@ -83,6 +84,8 @@ INCBIN(case_ps5, "assets/boitiers/ps5.png")
 INCBIN(case_ps4, "assets/boitiers/ps4.png")
 INCBIN(case_nx, "assets/boitiers/switch.png")
 INCBIN(case_nx2, "assets/boitiers/switch2.png")
+INCBIN(case_ps2, "assets/boitiers/ps2.png")
+INCBIN(case_wii, "assets/boitiers/wii.png")
 /* musique d'ambiance fournie (libre de droits) */
 INCBIN(music1, "assets/musique/phonk-menu.mp3")
 #ifdef L5_HAVE_GPU
@@ -187,6 +190,10 @@ static void install_wallpapers(void) {
     logf("boitier switch non installe");
   if (stat(DATA_DIR "/boitiers/switch2.png", &st) && write_file(DATA_DIR "/boitiers/switch2.png", case_nx2, (size_t)(case_nx2_end - case_nx2), 0644))
     logf("boitier switch 2 non installe");
+  if (stat(DATA_DIR "/boitiers/ps2.png", &st) && write_file(DATA_DIR "/boitiers/ps2.png", case_ps2, (size_t)(case_ps2_end - case_ps2), 0644))
+    logf("boitier ps2 non installe");
+  if (stat(DATA_DIR "/boitiers/wii.png", &st) && write_file(DATA_DIR "/boitiers/wii.png", case_wii, (size_t)(case_wii_end - case_wii), 0644))
+    logf("boitier wii non installe");
   mkdir(DATA_DIR "/musique", 0755);              /* musique fournie : posee si elle manque */
   if (stat(DATA_DIR "/musique/phonk-menu.mp3", &st) && write_file(DATA_DIR "/musique/phonk-menu.mp3", music1, (size_t)(music1_end - music1), 0644))
     logf("musique non installee");
@@ -859,6 +866,64 @@ static int launch_switch(const char *eden_id, char *rom) {
   char *argv[] = { "--rom", rom, "--exit-after-game", NULL };
   logf("jeu Switch avec %s : %s", eden_id, rom);
   return launch_title_args(eden_id, argv);
+}
+
+/* Jeu PS2 : PS5SX2 (GPL) demarre directement le jeu nomme dans logs/disc-launch.txt (lu puis
+   efface a son demarrage). Son reglage « flags/menuclose » le fait se fermer quand on quitte le
+   jeu (L1 + R1 + pave tactile) au lieu d'ouvrir sa liste : on revient alors au launcher. Il est
+   pose pour la partie seulement, et jamais touche si l'utilisateur l'a mis lui-meme. */
+#define PS2_DIR    "/data/PCSX2"
+#define PS2_NOTE   PS2_DIR "/logs/disc-launch.txt"
+#define PS2_CLOSE  PS2_DIR "/flags/menuclose"
+#define PS2_MARK   "launcher5\n"
+
+static void ps2_close_flag(int on) {
+  struct stat st;
+  if (on) {
+    if (stat(PS2_CLOSE, &st)) write_file(PS2_CLOSE, (const uint8_t *)PS2_MARK, sizeof PS2_MARK - 1, 0666);
+    return;
+  }
+  char b[32] = { 0 };
+  FILE *f = fopen(PS2_CLOSE, "r");
+  if (!f) return;
+  size_t n = fread(b, 1, sizeof b - 1, f);
+  fclose(f);
+  if (n == sizeof PS2_MARK - 1 && !memcmp(b, PS2_MARK, n)) remove(PS2_CLOSE);   /* le notre seulement */
+}
+
+static int launch_ps2(const char *emu_id, const char *rom, int come_back) {
+  char note[1100];
+  struct stat st;
+  if (stat(rom, &st)) { logf("jeu PS2 introuvable : %s", rom); return -1; }
+  static const char *const D[] = { PS2_DIR, PS2_DIR "/logs", PS2_DIR "/flags" };
+  for (int i = 0; i < 3; i++) if (stat(D[i], &st)) { mkdir(D[i], 0777); chmod(D[i], 0777); }
+  int n = snprintf(note, sizeof note, "%s\n", rom);
+  remove(PS2_NOTE);
+  if (write_file(PS2_NOTE, (const uint8_t *)note, (size_t)n, 0666)) { logf("jeu PS2 : %s impossible a ecrire", PS2_NOTE); return -1; }
+  if (come_back) ps2_close_flag(1);
+  logf("jeu PS2 avec %s : %s", emu_id, rom);
+  char *argv[] = { NULL };
+  int r = launch_title_args(emu_id, argv);
+  if (r < 0) { remove(PS2_NOTE); ps2_close_flag(0); }
+  return r;
+}
+
+/* Jeu Wii : Porpoise (GPL) le demarre avec « --rom », comme ProsperoEden. Un jeu d'un disque dur
+   WBFS lui est donne par wii.c, qui lit le disque sans rien copier. */
+static int launch_wii(const char *emu_id, const char *path) {
+  char rom[600];
+  struct stat st;
+  if (!strncmp(path, "wbfs:", 5)) {
+    if (wii_serve(path, rom, sizeof rom)) return -1;
+  } else {
+    if (stat(path, &st)) { logf("jeu Wii introuvable : %s", path); return -1; }
+    snprintf(rom, sizeof rom, "%s", path);
+  }
+  char *argv[] = { "--rom", rom, "--exit-after-game", NULL };
+  logf("jeu Wii avec %s : %s", emu_id, rom);
+  int r = launch_title_args(emu_id, argv);
+  if (r < 0) wii_unserve();
+  return r;
 }
 
 /* Lance un ELF comme un vrai payload (processus a part, comme le fait l'elfldr du
@@ -1694,6 +1759,7 @@ int main(int argc, char **argv) {
   t_start = time(NULL);
   /* relais.c lit la version dans ce texte : ne pas le changer */
   logf("--- demarrage --- Launcher5 v" L5_VERSION " par " L5_AUTHOR);
+  ps2_close_flag(0);                             /* reste d'une partie PS2 interrompue */
   {
     int lang = 1;
     if (sceSystemServiceParamGetInt(1 /* langue */, &lang) < 0) lang = 1;
@@ -1736,6 +1802,8 @@ int main(int argc, char **argv) {
   single_instance();
   if (install_relay_app()) { notify("Launcher5 : impossible d'installer l'application relais"); return EXIT_FAILURE; }
   install_wallpapers();
+  wii_start(DATA_DIR "/cache/wii.txt", logf);     /* jeux Wii : disques WBFS et fichiers */
+  wii_unserve();                                 /* reste d'une partie interrompue */
   { pthread_t t; if (!pthread_create(&t, NULL, xp_thread, NULL)) pthread_detach(t); }   /* Xplorer */
 #ifdef L5_HAVE_GPU
   if (after_update) {
@@ -1886,13 +1954,13 @@ int main(int argc, char **argv) {
             notify("Launcher5 : le lancement a échoué");
             reopen = 1;
           } else launched = !r;                  /* page web : pas de partie a attendre */
-        } else if (!strcmp(type, "switch")) {
+        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii")) {
           /* cwd : « <emulateur> <jeu> » ; le temps de jeu est compte pour le jeu */
           char *sp = strchr(cwd, ' ');
           int r = -1;
-          if (sp) { *sp = 0; r = launch_switch(cwd, value); }
+          if (sp) { *sp = 0; r = type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
           if (r < 0) {
-            notify("Launcher5 : le lancement a échoué");
+            notify(type[0] == 'w' ? "Launcher5 : jeu Wii introuvable, vérifie le disque dur" : "Launcher5 : le lancement a échoué");
             reopen = 1;
           } else {
             launched = 1;
@@ -1940,6 +2008,8 @@ int main(int argc, char **argv) {
         idle = open ? 0 : idle + 1;
         usleep(250 * 1000);
       }
+      ps2_close_flag(0);
+      wii_unserve();
       /* temps de jeu : note pour l'interface (jeux et applications lances par leur identifiant) */
       if (!strcmp(type, "title") && ended > started) {
         FILE *f = fopen(SESSIONS_PATH, "a");

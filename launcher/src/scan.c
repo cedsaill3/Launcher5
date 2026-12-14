@@ -6,6 +6,8 @@
  *   /user/appmeta/<ID>/icon0.png        jaquettes
  *   /data/homebrew/<nom>/               homebrews
  *   /data/prosperoeden/roms/             jeux Switch (ouverts par ProsperoEden)
+ *   /data/PCSX2/games/, disques USB      jeux PS2 (ouverts par PS5SX2)
+ *   disque dur WBFS, fichiers .wbfs      jeux Wii (liste faite par wii.c, ouverts par Porpoise)
  *   /data/payloads/(nom).elf            payloads (et dossiers de Payload Manager, etaHEN)
  *
  * Launcher5 (c) 2026 cedsaill
@@ -168,6 +170,44 @@ static void scan_installed(Menu *m) {
   closedir(d);
 }
 
+static int param_string(const char *path, const char *key, char *out, size_t n) {
+  json_t *j = json_load_file(path, 0, NULL);
+  const char *s = json_string_value(json_object_get(j, key));
+  snprintf(out, n, "%s", s ? s : "");
+  json_decref(j);
+  return out[0] != 0;
+}
+
+static int web_shortcut(const App *a) {          /* tuile sans programme : une adresse ouverte dans le navigateur */
+  char p[PATH_LEN], uri[256];
+  P(p, sizeof p, "/user/app/%s/sce_sys/param.json", a->id, NULL);
+  if (!param_string(p, "deeplinkUri", uri, sizeof uri) || strncmp(uri, "http", 4)) return 0;
+  P(p, sizeof p, "/user/app/%s/eboot.bin", a->id, NULL);
+  return !exists(p);
+}
+
+/* Homebrews presents deux fois : une seule tuile est montree.
+   - raccourci web du meme nom qu'une application installee (ex. PS5 Browser) : l'application reste ;
+   - dossier de /data/homebrew vu avant que son application soit installee : l'application reste. */
+static void mark_doubles(Menu *m) {
+  for (int i = 0; i < m->napps; i++) {
+    App *a = &m->apps[i];
+    a->dup = 0;
+    if (a->kind0 != KIND_HOMEBREW) continue;
+    if (!(a->flags & APPF_INSTALLED)) {
+      App *o = !strncmp(a->id, "hb:", 3) ? menu_find_app(m, a->id + 3) : NULL;
+      if (!o && a->cat[0]) o = menu_find_app(m, a->cat);
+      if (o) a->dup = (int)(o - m->apps) + 1;
+      continue;
+    }
+    for (int k = 0; k < m->napps && !a->dup; k++) {
+      App *o = &m->apps[k];
+      if (k != i && o->kind0 == KIND_HOMEBREW && (o->flags & APPF_INSTALLED) && !strcasecmp(o->title, a->title))
+        a->dup = web_shortcut(a) && !web_shortcut(o) ? k + 1 : 0;
+    }
+  }
+}
+
 static void scan_homebrew(Menu *m) {
   char dir[PATH_LEN];
   P(dir, sizeof dir, "/data/homebrew", NULL, NULL);
@@ -196,6 +236,8 @@ static void scan_homebrew(Menu *m) {
     if (!has_elf) continue;
     P(p, sizeof p, "/data/homebrew/%s/sce_sys/param.json", e->d_name, NULL);
     if (read_param_json(p, a.title, sizeof a.title, NULL)) snprintf(a.title, sizeof a.title, "%s", e->d_name);
+    param_string(p, "titleId", a.cat, sizeof a.cat);
+    if (a.cat[0] && menu_find_app(m, a.cat)) continue;   /* installe sous son identifiant, dossier nomme autrement */
     P(a.icon, sizeof a.icon, "/data/homebrew/%s/sce_sys/icon0.png", e->d_name, NULL);
     a.kind = KIND_HOMEBREW;
     menu_add_app(m, &a);
@@ -613,6 +655,332 @@ static void scan_switch(Menu *m) {
   free(r);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jeux PS2 : memes dossiers que PS5SX2, qui les ouvre                  */
+/* ------------------------------------------------------------------ */
+#define PS2_DIR "/data/PCSX2"
+#define PS2_MAX 1024
+typedef struct { char path[PATH_LEN]; long long size, mtime; } Iso;
+
+/* numeros de disque deja lus : notre liste, et celle que PS5SX2 garde (meme format :
+   chemin, taille, date, numero, separes par des tabulations) */
+typedef struct { char *buf; } SerTab;
+static void ser_load(SerTab *t, const char *path) {
+  t->buf = NULL;
+  FILE *f = fopen(path, "rb");
+  if (!f) return;
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (n > 0 && n < (4 << 20) && (t->buf = malloc((size_t)n + 2))) {
+    t->buf[0] = '\n';
+    t->buf[1 + fread(t->buf + 1, 1, (size_t)n, f)] = 0;
+  }
+  fclose(f);
+}
+/* 1 : trouve (« - » : pas un jeu PS2), 0 : inconnu */
+static int ser_find(const SerTab *t, const Iso *g, char *out, size_t n) {
+  char key[PATH_LEN + 60];
+  if (!t->buf) return 0;
+  int k = snprintf(key, sizeof key, "\n%s\t%lld\t%lld\t", g->path, g->size, g->mtime);
+  const char *p = k < (int)sizeof key ? strstr(t->buf, key) : NULL;
+  if (!p) return 0;
+  p += k;
+  size_t l = strcspn(p, "\r\n");
+  if (!l || l >= n) return 0;
+  memcpy(out, p, l); out[l] = 0;
+  return 1;
+}
+
+/* « SLES_503.30 », « SLES-50330 » : numero de disque au debut de s */
+static int serial_at(const char *s, char out[16]) {
+  for (int i = 0; i < 4; i++) if (!isalpha((unsigned char)s[i])) return 0;
+  if (s[4] != '_' && s[4] != '-') return 0;
+  char d[6];
+  int n = 0, i = 5;
+  for (; n < 5; i++) {
+    if (isdigit((unsigned char)s[i])) d[n++] = s[i];
+    else if (!(s[i] == '.' && n == 3)) return 0;
+  }
+  if (isdigit((unsigned char)s[i])) return 0;
+  d[5] = 0;
+  snprintf(out, 16, "%c%c%c%c-%s", toupper((unsigned char)s[0]), toupper((unsigned char)s[1]), toupper((unsigned char)s[2]), toupper((unsigned char)s[3]), d);
+  return i;
+}
+
+/* un secteur de 2048 octets d'une image de disque, brute (2352) ou non */
+static int iso_sector(FILE *f, uint32_t lba, int raw, int head, unsigned char *b) {
+  if (fseeko(f, (off_t)lba * raw + head, SEEK_SET)) return -1;
+  return fread(b, 1, 2048, f) == 2048 ? 0 : -1;
+}
+static uint32_t le32(const unsigned char *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* jeu PS2 : SYSTEM.CNF nomme son programme (BOOT2 = cdrom0:\SLES_503.30;1). 1 : oui, 0 : non */
+static int iso_serial(const char *path, char out[16]) {
+  unsigned char b[2049];
+  int raw = 2048, head = 0, ok = 0;
+  out[0] = 0;
+  FILE *f = fopen(path, "rb");
+  if (!f) return 0;
+  static const unsigned char SYNC[12] = { 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0 };
+  if (fread(b, 1, 16, f) == 16 && !memcmp(b, SYNC, 12)) { raw = 2352; head = b[15] == 2 ? 24 : 16; }
+  if (!iso_sector(f, 16, raw, head, b) && !memcmp(b + 1, "CD001", 5)) {
+    uint32_t lba = le32(b + 158), len = le32(b + 166), cnf = 0;
+    for (uint32_t s = 0; s < 32 && s * 2048 < len && !cnf; s++) {
+      if (iso_sector(f, lba + s, raw, head, b)) break;
+      for (int o = 0; o + 33 < 2048 && b[o] >= 34 && o + b[o] <= 2048; o += b[o])
+        if (b[o + 32] >= 10 && o + 43 <= 2048 && !strncasecmp((char *)b + o + 33, "SYSTEM.CNF", 10)) { cnf = le32(b + o + 2); break; }
+    }
+    if (cnf && !iso_sector(f, cnf, raw, head, b)) {
+      b[2048] = 0;
+      char *p = strstr((char *)b, "BOOT2");
+      if (p) {
+        ok = 1;
+        char *e = p + strcspn(p, "\r\n;");
+        for (; p < e; p++) if ((p[-1] == '\\' || p[-1] == ':' || p[-1] == '/') && serial_at(p, out)) break;
+      }
+    }
+  }
+  fclose(f);
+  return ok;
+}
+
+static void scan_iso_dir(const char *dir, int depth, Iso *g, int *n) {
+  DIR *d = opendir(dir);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d)) && *n < PS2_MAX) {
+    if (e->d_name[0] == '.' || e->d_name[0] == '$') continue;
+    char p[PATH_LEN + 260];
+    snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+    size_t l = strlen(e->d_name);
+    const char *x = l > 4 ? e->d_name + l - 4 : "";
+    int img = !strcasecmp(x, ".iso") || !strcasecmp(x, ".chd") || !strcasecmp(x, ".cso") || !strcasecmp(x, ".zso")
+              || !strcasecmp(x, ".bin") || !strcasecmp(x, ".img");
+    if (!img && !depth) continue;
+    struct stat st;
+    if (strlen(p) >= PATH_LEN || strpbrk(p, "\r\n\t") || stat(p, &st)) continue;
+    if (S_ISDIR(st.st_mode)) { if (depth) scan_iso_dir(p, depth - 1, g, n); continue; }
+    if (!img || st.st_size < (16 << 20)) { if (!img || !strcasecmp(x, ".bin") || !strcasecmp(x, ".img") || st.st_size < 65536) continue; }
+    int seen = 0;                                /* meme nom dans deux dossiers : le premier, comme PS5SX2 */
+    for (int i = 0; i < *n && !seen; i++) seen = !strcasecmp(strrchr(g[i].path, '/') + 1, e->d_name);
+    if (seen) continue;
+    Iso *o = &g[(*n)++];
+    snprintf(o->path, sizeof o->path, "%s", p);
+    o->size = (long long)st.st_size; o->mtime = (long long)st.st_mtime;
+  }
+  closedir(d);
+}
+
+/* reglage de PS5SX2 (gs.ini, partie [PS5SX2]) */
+static void ps2_ini(const char *key, char *out, size_t n) {
+  char path[PATH_LEN], line[2048];
+  int in = 0;
+  size_t k = strlen(key);
+  out[0] = 0;
+  P(path, sizeof path, PS2_DIR "/gs.ini", NULL, NULL);
+  FILE *f = fopen(path, "r");
+  if (!f) return;
+  while (fgets(line, sizeof line, f)) {
+    char *s = line + strspn(line, " \t");
+    s[strcspn(s, "\r\n")] = 0;
+    if (*s == '[') { in = !strncasecmp(s, "[PS5SX2]", 8); continue; }
+    if (!in || strncasecmp(s, key, k)) continue;
+    s += k;
+    s += strspn(s, " \t");
+    if (*s++ != '=') continue;
+    s += strspn(s, " \t");
+    for (size_t l = strlen(s); l && (s[l - 1] == ' ' || s[l - 1] == '\t'); ) s[--l] = 0;
+    snprintf(out, n, "%s", s);
+  }
+  fclose(f);
+}
+static int ini_off(const char *v) { return !strcasecmp(v, "false") || !strcasecmp(v, "0") || !strcasecmp(v, "off") || !strcasecmp(v, "no"); }
+
+/* nom du jeu d'apres son fichier : sans numero de disque, region ni langues ; « (Disc 2) » reste */
+static void ps2_title(const char *file, App *a) {
+  char s[300];
+  snprintf(s, sizeof s, "%s", file);
+  s[strlen(s) - 4] = 0;
+  for (char *c = s; *c; c++) {                   /* « SLES_503.30.Jak and Daxter » */
+    char num[16];
+    int l = (c == s || !isalnum((unsigned char)c[-1])) ? serial_at(c, num) : 0;
+    if (!l) continue;
+    if (!a->serial[0]) snprintf(a->serial, sizeof a->serial, "%s", num);
+    memmove(c, c + l, strlen(c + l) + 1);
+    break;
+  }
+  char disc[16] = "", t[300];
+  size_t o = 0;
+  int in = 0;
+  for (char *c = s; *c; c++) {
+    if (*c == '(' || *c == '[') {
+      if (!in && (!strncasecmp(c + 1, "disc ", 5) || !strncasecmp(c + 1, "disk ", 5)) && isdigit((unsigned char)c[6])) snprintf(disc, sizeof disc, " (Disc %c)", c[6]);
+      in++;
+    } else if (*c == ')' || *c == ']') { if (in) in--; }
+    else if (!in) t[o++] = *c;
+  }
+  t[o] = 0;
+  if (!strchr(t, ' ')) for (char *c = t; *c; c++) if (*c == '.' || *c == '_') *c = ' ';
+  while (o && strchr(" ._-", t[o - 1])) t[--o] = 0;
+  char *b = t + strspn(t, " ._-");
+  char the[300];
+  char *art = strstr(b, ", The");                /* « Getaway, The » */
+  if (art && (!art[5] || !strncmp(art + 5, " -", 2))) {
+    snprintf(the, sizeof the, "The %.*s%s", (int)(art - b), b, art + 5);
+    b = the;
+  }
+  snprintf(a->title, sizeof a->title - 12, "%s", *b ? b : a->serial[0] ? a->serial : s);
+  strncat(a->title, disc, sizeof a->title - strlen(a->title) - 1);
+}
+
+static void scan_ps2(Menu *m) {
+  const char *emu = NULL;                        /* PS5SX2 installe : c'est lui qui ouvre les jeux */
+  for (int i = 0; i < m->napps && !emu; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && has_word(m->apps[i].title, "ps5sx")) emu = m->apps[i].id;
+  for (int i = 0; i < m->napps && !emu; i++) if (!strcmp(m->apps[i].id, "PPSA99203")) emu = m->apps[i].id;
+  if (!emu) return;
+  char who[ID_LEN], p[PATH_LEN + 60], v[2048];
+  snprintf(who, sizeof who, "%s", emu);
+  Iso *g = calloc(PS2_MAX, sizeof *g);
+  if (!g) return;
+  int n = 0, depth;
+  ps2_ini("ScanSubfolders", v, sizeof v);
+  depth = !ini_off(v);
+  ps2_ini("GameFolders", v, sizeof v);
+  if (v[strspn(v, " ;|")]) {                     /* dossiers choisis dans PS5SX2 : ceux-la seulement */
+    for (char *sv = NULL, *d = strtok_r(v, ";|", &sv); d; d = strtok_r(NULL, ";|", &sv)) {
+      d += strspn(d, " \t");
+      size_t l = strlen(d);
+      while (l > 1 && strchr(" \t/", d[l - 1])) d[--l] = 0;
+      if (d[0] != '/' || l >= 400) continue;
+      P(p, PATH_LEN, "%s", d, NULL);
+      scan_iso_dir(p, depth, g, &n);
+    }
+  } else {
+    P(p, PATH_LEN, PS2_DIR "/games", NULL, NULL);
+    scan_iso_dir(p, depth, g, &n);
+    P(p, PATH_LEN, PS2_DIR, NULL, NULL);
+    scan_iso_dir(p, 0, g, &n);
+    ps2_ini("ScanUsb", v, sizeof v);
+    static const char *const DRV[] = { "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3", "/mnt/usb4", "/mnt/usb5", "/mnt/usb6", "/mnt/usb7", "/mnt/ext0", "/mnt/ext1" };
+    static const char *const SUB[] = { "", "/games", "/PCSX2/games", "/PS5SX2/games" };
+    if (!ini_off(v))
+      for (size_t i = 0; i < sizeof DRV / sizeof *DRV; i++)
+        for (size_t k = 0; k < sizeof SUB / sizeof *SUB; k++) {
+          P(p, PATH_LEN, "%s%s", DRV[i], SUB[k]);
+          scan_iso_dir(p, depth, g, &n);
+        }
+  }
+  SerTab ours, theirs;
+  char list[PATH_LEN];
+  snprintf(list, sizeof list, "%s/cache/ps2.txt", plat_data_dir());
+  ser_load(&ours, list);
+  P(p, PATH_LEN, PS2_DIR "/cache/chd-serials.txt", NULL, NULL);
+  ser_load(&theirs, p);
+  FILE *add = NULL;
+  for (int i = 0; i < n; i++) {
+    App a = {0};
+    const char *file = strrchr(g[i].path, '/') + 1, *x = file + strlen(file) - 4;
+    int plain = !strcasecmp(x, ".iso") || !strcasecmp(x, ".bin") || !strcasecmp(x, ".img");
+    if (!ser_find(&ours, &g[i], a.serial, sizeof a.serial)) {
+      if (plain) {
+        char num[16];
+        snprintf(a.serial, sizeof a.serial, "%s", iso_serial(g[i].path, num) ? num[0] ? num : "?" : "-");
+        if (add || (add = fopen(list, "a"))) fprintf(add, "%s\t%lld\t%lld\t%s\n", g[i].path, g[i].size, g[i].mtime, a.serial);
+      } else ser_find(&theirs, &g[i], a.serial, sizeof a.serial);
+    }
+    if (!strcmp(a.serial, "-")) continue;        /* image d'autre chose que la PS2 */
+    if (strlen(a.serial) != 10) a.serial[0] = 0;
+    snprintf(a.id, sizeof a.id, "ps2:%08x", (unsigned)rom_hash(file));   /* le nom : le jeu peut changer de disque dur */
+    snprintf(a.path, sizeof a.path, "%s", g[i].path);
+    snprintf(a.cat, sizeof a.cat, "%s", who);
+    ps2_title(file, &a);
+    char stem[300];
+    snprintf(stem, sizeof stem, "%.*s", (int)(strlen(file) - 4), file);
+    static const char *const WHERE[] = { PS2_DIR "/covers/%s.jpg", PS2_DIR "/covers/%s.png", PS2_DIR "/cache/covers/%s.jpg" };
+    for (int k = 0; k < 5 && !a.icon[0]; k++) {  /* jaquette du joueur, puis celle que PS5SX2 a prise */
+      if (k > 1 && !a.serial[0]) break;
+      P(a.icon, sizeof a.icon, WHERE[k < 2 ? k : k - 2], k < 2 ? stem : a.serial, NULL);
+      if (!exists(a.icon)) a.icon[0] = 0;
+    }
+    a.kind = KIND_PS2;
+    menu_add_app(m, &a);
+  }
+  if (add) fclose(add);
+  free(ours.buf);
+  free(theirs.buf);
+  free(g);
+}
+
+/* ------------------------------------------------------------------ */
+/* Jeux Wii : liste ecrite par l'arriere-plan (wii.c), qui lit le disque */
+/* ------------------------------------------------------------------ */
+const char *wii_emulator(Menu *m) {
+  for (int i = 0; i < m->napps; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && (!strcmp(m->apps[i].id, "PPSA99764") || has_word(m->apps[i].title, "porpoise"))) return m->apps[i].id;
+  return NULL;
+}
+
+void wii_titles_path(char *out, size_t n) {
+  static const char *const CODE[L_COUNT] = { "fr", "en", "es", "de", "it", "pt" };
+  int l = i18n_lang();
+  snprintf(out, n, "%s/cache/wii-noms-%s.txt", plat_data_dir(), CODE[l >= 0 && l < L_COUNT ? l : 1]);
+}
+
+/* « RMGP01 = Super Mario Galaxy » */
+void scan_wii_titles(Menu *m) {
+  char p[PATH_LEN], line[512];
+  wii_titles_path(p, sizeof p);
+  FILE *f = fopen(p, "r");
+  if (!f) return;
+  while (fgets(line, sizeof line, f)) {
+    if (strncmp(line + strcspn(line, " "), " = ", 3) || line[6] != ' ') continue;
+    line[6] = 0;
+    char *t = line + 9;
+    t[strcspn(t, "\r\n")] = 0;
+    if (!*t) continue;
+    for (int i = 0; i < m->napps; i++) {
+      App *a = &m->apps[i];
+      if (a->kind0 != KIND_WII || strcmp(a->serial, line)) continue;
+      snprintf(a->title, sizeof a->title - 12, "%s", t);
+      for (size_t k = strlen(a->title); k && (a->title[k - 1] & 0xc0) == 0x80 && strlen(t) >= sizeof a->title - 13; ) {   /* pas de lettre coupee */
+        a->title[--k] = 0;
+        if (k && (a->title[k - 1] & 0xc0) == 0xc0) { a->title[--k] = 0; break; }
+      }
+      if (a->id[10] == '-') strncat(a->title, a->id[11] == '2' ? " (Disc 2)" : " (Disc 3)", sizeof a->title - strlen(a->title) - 1);
+    }
+  }
+  fclose(f);
+}
+
+static void scan_wii(Menu *m) {
+  char p[PATH_LEN], line[1200];
+  snprintf(p, sizeof p, "%s/cache/wii.txt", plat_data_dir());
+  FILE *f = fopen(p, "r");
+  if (!f) return;
+  int n = m->napps;
+  while (fgets(line, sizeof line, f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    char *t = strchr(line, '\t'), *w = t ? strchr(t + 1, '\t') : NULL;
+    if (!w || t - line < 6 || t - line > 8) continue;
+    *t++ = 0; *w++ = 0;
+    App a = {0};
+    snprintf(a.id, sizeof a.id, "wii:%s", line);
+    snprintf(a.title, sizeof a.title, "%s", t);
+    snprintf(a.path, sizeof a.path, "%s", w);
+    snprintf(a.serial, sizeof a.serial, "%.6s", line);
+    P(a.icon, sizeof a.icon, "/data/porpoise/covers/%s.png", a.serial, NULL);
+    if (!exists(a.icon)) a.icon[0] = 0;
+    a.kind = KIND_WII;
+    App *ex = menu_find_app(m, a.id);
+    if (ex) snprintf(ex->path, sizeof ex->path, "%s", a.path);   /* le jeu a change de disque */
+    else menu_add_app(m, &a);
+  }
+  fclose(f);
+  if (m->napps > n) scan_wii_titles(m);
+}
+
 void scan_all(Menu *m) {
   /* section Parametres du launcher (les titres sont mis a jour par l'interface) */
   add_system(m, "cfg:theme", "Thème");
@@ -625,5 +993,8 @@ void scan_all(Menu *m) {
   scan_installed(m);
   scan_homebrew(m);
   scan_switch(m);
+  scan_ps2(m);
+  scan_wii(m);
   scan_payloads(m);
+  mark_doubles(m);
 }

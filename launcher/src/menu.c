@@ -27,7 +27,7 @@ App *menu_find_app(Menu *m, const char *id) {
 /* categorie choisie a la main, sinon le type trouve sur la console */
 static void apply_cat(Menu *m, App *a) {
   static const int KINDS[CAT_COUNT] = { 0, KIND_PS5, KIND_PS4, KIND_MEDIA, KIND_HOMEBREW, KIND_HOMEBREW,
-                                        KIND_SWITCH, KIND_SWITCH2 };
+                                        KIND_SWITCH, KIND_SWITCH2, KIND_PS2, KIND_WII };
   a->forced = CAT_AUTO;
   if (a->kind0 != KIND_SYSTEM && a->kind0 != KIND_PAYLOAD)
     for (int i = 0; i < m->ncats; i++) if (!strcmp(m->cats[i].id, a->id)) { a->forced = m->cats[i].cat; break; }
@@ -289,7 +289,7 @@ void menu_reset(Menu *m) {
 
 /* Tout ce que le launcher a trouve, pour editer le menu depuis le PC */
 int menu_export_catalog(Menu *m, const char *path) {
-  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2" };
+  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2", "PS2", "WII" };
   json_t *arr = json_array();
   for (int i = 0; i < m->napps; i++) {
     const App *a = &m->apps[i];
@@ -309,7 +309,7 @@ int menu_export_catalog(Menu *m, const char *path) {
 /* ------------------------------------------------------------------ */
 /* JSON                                                                */
 /* ------------------------------------------------------------------ */
-static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2" };
+static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2", "ps2", "wii" };
 
 static uint32_t parse_color(const char *s) {
   if (s && s[0] == '#') return (uint32_t)strtoul(s + 1, NULL, 16) & 0xffffff;
@@ -385,7 +385,7 @@ int menu_load(Menu *m, const char *path) {
   m->auto_update = au ? json_is_true(au) : 1;
   m->show_folders = json_is_true(json_object_get(j, "folders"));
   const char *vw = json_string_value(json_object_get(j, "view"));
-  m->view = !vw ? VIEW_FLOW : !strcmp(vw, "grid") ? VIEW_GRID : !strcmp(vw, "classic") ? VIEW_CLASSIC : VIEW_FLOW;
+  m->view = !vw ? VIEW_FLOW : !strcmp(vw, "grid") ? VIEW_GRID : !strcmp(vw, "classic") ? VIEW_CLASSIC : !strcmp(vw, "fan") ? VIEW_FAN : VIEW_FLOW;
   const char *th = json_string_value(json_object_get(j, "theme"));
   if (th) copy(m->theme, th, sizeof m->theme);
   json_decref(j);
@@ -413,7 +413,7 @@ int menu_save(Menu *m, const char *path) {
   json_object_set_new(j, "version", json_integer(1));
   json_object_set_new(j, "theme", json_string(m->theme));
   json_object_set_new(j, "folders", json_boolean(m->show_folders));
-  static const char *VIEWS[VIEW_COUNT] = { "flow", "grid", "classic" };
+  static const char *VIEWS[VIEW_COUNT] = { "flow", "grid", "classic", "fan" };
   json_object_set_new(j, "view", json_string(VIEWS[m->view >= 0 && m->view < VIEW_COUNT ? m->view : 0]));
   json_object_set_new(j, "root", save_nodes(&m->root));
 
