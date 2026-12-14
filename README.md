@@ -4,9 +4,9 @@
 
 **par cedsaill** · v2.5.19 · [English below](#english)
 
-**Tu lances Launcher5, tu joues.** Tout est automatique : au premier lancement, il installe
-kstuff et ShadowMount et s'ajoute au démarrage de la console. À chaque allumage, tout est
-prêt et le launcher s'ouvre sur tes jeux.
+Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4 et Switch,
+les homebrews et les payloads. Au premier lancement, il installe kstuff et ShadowMount et
+s'ajoute au démarrage de la console.
 
 ![Prêt à jouer](docs/pret-a-jouer.jpg)
 
@@ -75,7 +75,7 @@ prêt et le launcher s'ouvre sur tes jeux.
 4. Au premier lancement, il installe kstuff et ShadowMount et s'ajoute au démarrage de la
    console (`autoload.txt`). Si ton `autoload.txt` contient déjà tes payloads, il te demande
    avant de le remplacer ; l'ancien fichier est toujours sauvegardé.
-5. Ensuite, à chaque allumage, tout démarre seul : tu ouvres la tuile et tu joues.
+5. Ensuite, à chaque allumage, tout démarre seul.
 
 **Tu as déjà une version précédente**
 - Accepte la mise à jour proposée dans le launcher, ou envoie le nouveau `launcher5.elf` au port 9021.
@@ -177,16 +177,16 @@ et restent la propriété de leurs auteurs.
 
 ## English
 
-**Launcher5** is a game loader for jailbroken PS5 consoles, by **cedsaill**.
-**Launch it and play:** on first launch it installs kstuff and ShadowMount and adds itself to the
-console startup. At every boot everything is ready and the launcher opens on your games.
+**Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4
+and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
+itself to the console startup.
 Official covers, Cover Flow, grid, carousel, animated themes, sounds, folders, music, a file explorer
 (Xplorer: copy, move and delete games and files between storages), GPU rendering in 4K at 60 fps. The interface
 follows the console language (French, English, Spanish, German, Italian, Portuguese).
 
 **Install:** download `launcher5.elf` from [Releases](../../releases) and send
 `launcher5.elf` to your ELF loader (port 9021). A *Launcher5* tile is added to the PS5 home screen.
-That's it: you can play. Your previous `autoload.txt` is kept and backed up
+Your previous `autoload.txt` is kept and backed up
 (*Settings › Launcher5 startup › Manual* restores it). If something is missing,
 *Settings › Console and help › Console status › ✕ Fix everything* sets it all up again.
 Coming from a previous version: accept the update offered in the launcher (or send the new
