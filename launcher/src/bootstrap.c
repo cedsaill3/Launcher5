@@ -86,6 +86,7 @@ INCBIN(case_nx, "assets/boitiers/switch.png")
 INCBIN(case_nx2, "assets/boitiers/switch2.png")
 INCBIN(case_ps2, "assets/boitiers/ps2.png")
 INCBIN(case_wii, "assets/boitiers/wii.png")
+INCBIN(case_x360, "assets/boitiers/xbox360.png")
 /* musique d'ambiance fournie (libre de droits) */
 INCBIN(music1, "assets/musique/phonk-menu.mp3")
 #ifdef L5_HAVE_GPU
@@ -194,6 +195,8 @@ static void install_wallpapers(void) {
     logf("boitier ps2 non installe");
   if (stat(DATA_DIR "/boitiers/wii.png", &st) && write_file(DATA_DIR "/boitiers/wii.png", case_wii, (size_t)(case_wii_end - case_wii), 0644))
     logf("boitier wii non installe");
+  if (stat(DATA_DIR "/boitiers/xbox360.png", &st) && write_file(DATA_DIR "/boitiers/xbox360.png", case_x360, (size_t)(case_x360_end - case_x360), 0644))
+    logf("boitier xbox 360 non installe");
   mkdir(DATA_DIR "/musique", 0755);              /* musique fournie : posee si elle manque */
   if (stat(DATA_DIR "/musique/phonk-menu.mp3", &st) && write_file(DATA_DIR "/musique/phonk-menu.mp3", music1, (size_t)(music1_end - music1), 0644))
     logf("musique non installee");
@@ -707,7 +710,7 @@ static const char *const MEDIA_WORDS[] = {
 };
 static const char *const EMU_WORDS[] = {
   "emu", "pcsx", "ps5sx2", "dolphin", "porpoise", "retroarch", "eden", "switch", "xps", "mame", "fbneo", "snes",
-  "nes", "gba", "genesis", "duck", "ppsspp", "mednafen", "scumm", "ryujinx", "citra", "cemu", NULL
+  "nes", "gba", "genesis", "duck", "ppsspp", "mednafen", "scumm", "ryujinx", "citra", "cemu", "x360", "xenia", NULL
 };
 
 static void json_str(FILE *f, const char *s) {
@@ -924,6 +927,63 @@ static int launch_wii(const char *emu_id, const char *path) {
   int r = launch_title_args(emu_id, argv);
   if (r < 0) wii_unserve();
   return r;
+}
+
+/* Jeu Xbox 360 : PS5X360 (MIT) demarre directement le jeu donne en argument. « Retour a la
+   bibliotheque » le fait redemarrer sur sa liste : son journal le dit, et on le ferme alors
+   pour revenir au launcher. Si le jeu n'a pas pu demarrer, sa liste reste ouverte, avec la raison. */
+static struct { char log[300]; long long at; int run, ours; } x360;
+
+static int launch_x360(const char *emu_id, const char *path, int come_back) {
+  char rom[700], dir[256] = "", lnk[96];
+  struct stat st;
+  if (stat(path, &st)) { logf("jeu Xbox 360 introuvable : %s", path); return -1; }
+  snprintf(lnk, sizeof lnk, "/user/app/%s/mount.lnk", emu_id);
+  FILE *f = fopen(lnk, "r");
+  if (f) { if (!fgets(dir, sizeof dir, f)) dir[0] = 0; fclose(f); }
+  dir[strcspn(dir, "\r\n")] = 0;
+  if (dir[0] != '/') snprintf(dir, sizeof dir, "/data/homebrew/%s", emu_id);
+  size_t l = strlen(dir);
+  /* dans son propre dossier, il voit ses jeux sous /app0 */
+  if (!strncmp(path, dir, l) && path[l] == '/') snprintf(rom, sizeof rom, "/app0%s", path + l);
+  else snprintf(rom, sizeof rom, "%s", path);
+  memset(&x360, 0, sizeof x360);
+  snprintf(x360.log, sizeof x360.log, "%s/logs/boot.log", dir);
+  x360.at = stat(x360.log, &st) ? 0 : (long long)st.st_size;
+  x360.ours = come_back;
+  char *argv[] = { rom, rom, NULL };            /* il lit le deuxieme argument ; le premier peut etre son propre nom */
+  logf("jeu Xbox 360 avec %s : %s", emu_id, rom);
+  int r = launch_title_args(emu_id, argv);
+  if (r < 0) x360.ours = 0;
+  return r;
+}
+
+/* 1 : la partie est finie et PS5X360 a rouvert sa liste */
+static int x360_back(void) {
+  struct stat st;
+  char b[8192 + 1];
+  if (!x360.ours || stat(x360.log, &st)) return 0;
+  if (st.st_size < x360.at) x360.at = 0;         /* journal recommence */
+  if (st.st_size == x360.at) return 0;
+  FILE *f = fopen(x360.log, "rb");
+  if (!f) return 0;
+  int back = 0;
+  while (!back) {
+    if (fseeko(f, (off_t)x360.at, SEEK_SET)) break;
+    size_t n = fread(b, 1, sizeof b - 1, f);
+    while (n && b[n - 1] != '\n') n--;           /* lignes entieres seulement */
+    if (!n) break;
+    b[n] = 0;
+    x360.at += (long long)n;
+    for (char *s = b, *e; *s && (e = strchr(s, '\n')); s = e + 1) {
+      *e = 0;
+      if (strstr(s, "BOOT launch returned")) x360.run = 1;
+      else if (strstr(s, "BOOT launch threw")) x360.run = 0;
+      else if (strstr(s, "BOOT launcher") && !strstr(s, "BOOT launcher font")) { if (x360.run) back = 1; else x360.ours = 0; }
+    }
+  }
+  fclose(f);
+  return back;
 }
 
 /* Lance un ELF comme un vrai payload (processus a part, comme le fait l'elfldr du
@@ -1954,11 +2014,11 @@ int main(int argc, char **argv) {
             notify("Launcher5 : le lancement a échoué");
             reopen = 1;
           } else launched = !r;                  /* page web : pas de partie a attendre */
-        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii")) {
+        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii") || !strcmp(type, "x360")) {
           /* cwd : « <emulateur> <jeu> » ; le temps de jeu est compte pour le jeu */
           char *sp = strchr(cwd, ' ');
           int r = -1;
-          if (sp) { *sp = 0; r = type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
+          if (sp) { *sp = 0; r = type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 'x' ? launch_x360(cwd, value, stat(NO_RETURN, &st) != 0) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
           if (r < 0) {
             notify(type[0] == 'w' ? "Launcher5 : jeu Wii introuvable, vérifie le disque dur" : "Launcher5 : le lancement a échoué");
             reopen = 1;
@@ -2002,14 +2062,20 @@ int main(int argc, char **argv) {
       while (sceSystemServiceGetAppIdOfRunningBigApp() <= 0 && time(NULL) - t0 < 60) usleep(250 * 1000);
       time_t started = time(NULL), ended = 0;
       int idle = 0;
-      while (idle < 12) {                       /* 3 s sans application ouverte */
-        int open = sceSystemServiceGetAppIdOfRunningBigApp() > 0;
+      for (int k = 0; idle < 12; k++) {         /* 3 s sans application ouverte */
+        int app = sceSystemServiceGetAppIdOfRunningBigApp(), open = app > 0;
+        if (open && k % 4 == 3 && x360_back()) {
+          logf("jeu Xbox 360 quitte : fermeture de PS5X360");
+          x360.ours = 0;
+          sceSystemServiceKillApp(app, -1, 0, 0);
+        }
         if (!open && !idle) ended = time(NULL);
         idle = open ? 0 : idle + 1;
         usleep(250 * 1000);
       }
       ps2_close_flag(0);
       wii_unserve();
+      x360.ours = 0;
       /* temps de jeu : note pour l'interface (jeux et applications lances par leur identifiant) */
       if (!strcmp(type, "title") && ended > started) {
         FILE *f = fopen(SESSIONS_PATH, "a");

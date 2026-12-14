@@ -2,9 +2,9 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.20 · [English below](#english)
+**par cedsaill** · v2.5.21 · [English below](#english)
 
-Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii et Switch,
+Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Xbox 360 et Switch,
 les homebrews et les payloads. Au premier lancement, il installe kstuff et ShadowMount et
 s'ajoute au démarrage de la console.
 
@@ -35,6 +35,10 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 |---|---|
 | ![Jeux PS2](docs/ps2.jpg) | ![Jeux Wii](docs/wii.jpg) |
 
+| Jeux Xbox 360 |
+|---|
+| ![Jeux Xbox 360](docs/xbox360.jpg) |
+
 ![Galerie de thèmes](docs/galerie.jpg)
 
 ## Fonctions
@@ -44,19 +48,23 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 - **État de la console** (Paramètres) : kstuff, ShadowMount et démarrage vérifiés d'un coup d'œil,
   **✕ Tout réparer** remet tout en place
 - **4 affichages** au pavé tactile : Cover Flow, Grille, Carrousel, Éventail
-- **Jaquettes officielles** des jeux PS5, téléchargées toutes seules depuis la
-  [base Launcher5](https://github.com/cedsaill3/Launcher5-covers) (marche même quand Sony est bloqué par DNS) ;
-  boîtiers PS5 / PS4 pour les autres jeux, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
-  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, `ps2.png`, `wii.png`, zone de la jaquette transparente)
+- **Vraies jaquettes pour toutes les consoles** : PS5, PS4, PS2, Wii, Xbox 360, Switch 1 et Switch 2, téléchargées toutes
+  seules depuis la [base Launcher5](https://github.com/cedsaill3/Launcher5-covers),
+  [GameTDB](https://www.gametdb.com), [ps2-covers](https://github.com/xlenore/ps2-covers),
+  [XboxUnity](https://xboxunity.net) et Wikipédia
+  (marche même quand Sony est bloqué par DNS) ; boîtier avec l'icône pour les jeux introuvables, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
+  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, `ps2.png`, `wii.png`, `xbox360.png`, zone de la jaquette transparente)
 - **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-switch))
 - **Jeux PS2** : les jeux de PS5SX2 apparaissent avec leur jaquette et se lancent directement
   avec ✕ ([configuration nécessaire](#jeux-ps2))
 - **Jeux Wii** : branche ton disque dur de Wii au format **WBFS**, Launcher5 le lit directement, sans
   conversion ni copie ([configuration nécessaire](#jeux-wii))
+- **Jeux Xbox 360** : les jeux de PS5X360 apparaissent dans Launcher5 et se lancent directement
+  avec ✕ ([configuration nécessaire](#jeux-xbox-360))
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
 - **Galerie de thèmes** : 73 fonds 4K et thèmes complets à installer à la manette
-- Sections : Jeux PS5, Jeux PS4, Jeux PS2, Jeux Wii, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
+- Sections : Jeux PS5, Jeux PS4, Jeux PS2, Jeux Wii, Jeux Xbox 360, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
 - **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
   « Jouer avec le patch »
 - **Xplorer** : parcourir les stockages (interne, USB, disque étendu), copier, déplacer, supprimer
@@ -165,6 +173,18 @@ Les noms et les jaquettes viennent de [GameTDB](https://www.gametdb.com).
 
 Launcher5 ne fournit aucun jeu.
 
+## Jeux Xbox 360
+> **[PS5X360](https://github.com/BrinooTk/PS5X360) doit être installé** :
+> Launcher5 n'est pas un émulateur, il ouvre PS5X360 directement sur le jeu choisi.
+
+1. Installe PS5X360 et ouvre-le une fois.
+2. Copie tes jeux dans `/data/homebrew/PPSA50011/assets/roms/`, dans `/data/xbox360/`, ou dans un dossier
+   `xbox360` à la racine d'un disque USB. Formats : `.iso`, jeu extrait (un dossier avec `default.xex`), GOD et XBLA.
+3. Ouvre Launcher5 : tes jeux sont dans **Jeux Xbox 360**, avec leur nom et leur jaquette. ✕ lance le jeu ;
+   pour revenir dans Launcher5, clique sur le pavé tactile et choisis la fermeture de l'émulateur.
+
+Les jaquettes viennent de [XboxUnity](https://xboxunity.net). Launcher5 ne fournit aucun jeu.
+
 ## Mises à jour
 Le launcher vérifie une fois par jour s'il existe une nouvelle version sur GitHub
 (Paramètres › Mises à jour). Dans **Paramètres › Mises à jour › Mettre à jour**, ✕ la télécharge,
@@ -184,7 +204,7 @@ La nouvelle version est enregistrée sur la console :
 ## Manette
 | Touche | Action |
 |---|---|
-| Pavé tactile | Cover Flow / Grille / Carrousel |
+| Pavé tactile | Cover Flow / Grille / Carrousel / Éventail |
 | L1 / R1 | sections |
 | ✕ | jouer / ouvrir |
 | △ | options (dossiers, renommer, changer de catégorie, masquer, thème…) |
@@ -226,13 +246,13 @@ et restent la propriété de leurs auteurs.
 ## English
 
 **Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4,
-PS2, Wii and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
+PS2, Wii, Xbox 360 and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
 itself to the console startup.
 
 **Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
 with no conversion and no copy.
 
-Official covers, Cover Flow, grid, carousel, fan, animated themes, sounds, folders, music, a file explorer
+Real covers for every console (PS5, PS4, PS2, Wii, Xbox 360, Switch 1 and 2), Cover Flow, grid, carousel, fan, animated themes, sounds, folders, music, a file explorer
 (Xplorer: copy, move and delete games and files between storages), GPU rendering in 4K at 60 fps. The interface
 follows the console language (French, English, Spanish, German, Italian, Portuguese).
 
@@ -251,6 +271,10 @@ Coming from a previous version: accept the update offered in the launcher (or se
 | PS2 games | Wii games |
 |---|---|
 | ![PS2 games](docs/ps2-en.jpg) | ![Wii games](docs/wii-en.jpg) |
+
+| Xbox 360 games |
+|---|
+| ![Xbox 360 games](docs/xbox360-en.jpg) |
 
 ![Theme gallery](docs/galerie-en.jpg)
 
@@ -275,6 +299,12 @@ must be installed first** and opened once. Your games show up in **Wii games** w
 the game, and quitting it from the Porpoise menu returns to Launcher5. Keep the drive plugged in while playing.
 Game files (`.wbfs`, `.iso`, `.rvz`, `.wia`, `.ciso`) on a USB drive are found too. Names and covers come from
 [GameTDB](https://www.gametdb.com). Launcher5 does not provide games.
+
+**Xbox 360 games:** **[PS5X360](https://github.com/BrinooTk/PS5X360) must be installed first** and opened once. Copy
+your games to `/data/homebrew/PPSA50011/assets/roms/`, `/data/xbox360/` or an `xbox360` folder at the root of a USB
+drive (`.iso`, extracted game with `default.xex`, GOD, XBLA). They show up in **Xbox 360 games** with their name and
+cover; ✕ starts the game. To return to Launcher5, click the touchpad and close the emulator. Covers come from
+[XboxUnity](https://xboxunity.net). Launcher5 does not provide games.
 
 **Always the latest kstuff-ng:** checked once a day, used at the next boot.
 

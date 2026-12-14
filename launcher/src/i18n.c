@@ -46,6 +46,7 @@ static const char *const T[][L_COUNT] = {
   { "Jeux PS4", "PS4 games", "Juegos de PS4", "PS4-Spiele", "Giochi PS4", "Jogos PS4" },
   { "Jeux PS2", "PS2 games", "Juegos de PS2", "PS2-Spiele", "Giochi PS2", "Jogos PS2" },
   { "Jeux Wii", "Wii games", "Juegos de Wii", "Wii-Spiele", "Giochi Wii", "Jogos Wii" },
+  { "Jeux Xbox 360", "Xbox 360 games", "Juegos de Xbox 360", "Xbox-360-Spiele", "Giochi Xbox 360", "Jogos Xbox 360" },
   { "Médias", "Media", "Multimedia", "Medien", "Media", "Multimédia" },
   { "Émulateurs", "Emulators", "Emuladores", "Emulatoren", "Emulatori", "Emuladores" },
   { "Récents", "Recent", "Recientes", "Zuletzt gespielt", "Recenti", "Recentes" },
@@ -655,6 +656,7 @@ static const char *const T[][L_COUNT] = {
   { "Jeu PS4", "PS4 game", "Juego de PS4", "PS4-Spiel", "Gioco PS4", "Jogo PS4" },
   { "Jeu PS2", "PS2 game", "Juego de PS2", "PS2-Spiel", "Gioco PS2", "Jogo PS2" },
   { "Jeu Wii", "Wii game", "Juego de Wii", "Wii-Spiel", "Gioco Wii", "Jogo Wii" },
+  { "Jeu Xbox 360", "Xbox 360 game", "Juego de Xbox 360", "Xbox-360-Spiel", "Gioco Xbox 360", "Jogo Xbox 360" },
   { "Application", "App", "Aplicación", "App", "App", "Aplicação" },
   { "Raccourci", "Shortcut", "Acceso directo", "Verknüpfung", "Scorciatoia", "Atalho" },
   /* bootstrap (notifications) */

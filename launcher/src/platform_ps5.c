@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "platform.h"
+#include "version.h"
 #include "i18n.h"
 
 #define DATA_DIR "/data/launcher5"
@@ -214,11 +215,11 @@ int plat_launch(Menu *m, App *a, char *msg, size_t n) {
     plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
     return 0;
   }
-  case KIND_SWITCH: case KIND_SWITCH2: case KIND_PS2: {
+  case KIND_SWITCH: case KIND_SWITCH2: case KIND_PS2: case KIND_X360: {
     /* le bootstrap ouvre l'emulateur en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
     char who[ID_LEN * 2 + 16];
     snprintf(who, sizeof who, "%s %s", a->cat, a->id);
-    if (write_request(kind == KIND_PS2 ? "ps2" : "switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    if (write_request(kind == KIND_PS2 ? "ps2" : kind == KIND_X360 ? "x360" : "switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
     snprintf(msg, n, tr("Lancement de « %s »…"), name);
     plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
     return 0;
@@ -522,7 +523,9 @@ long plat_https_get(const char *url, unsigned char **data, size_t *len, size_t m
   curl_easy_setopt(c, CURLOPT_TIMEOUT, 25L);
   curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
-  curl_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0");
+  /* Wikipedia demande aux programmes de se nommer */
+  curl_easy_setopt(c, CURLOPT_USERAGENT, strstr(url, ".wikipedia.org/") || strstr(url, ".wikimedia.org/")
+                                         ? "Launcher5/" L5_VERSION " (https://github.com/cedsaill3/Launcher5)" : "Mozilla/5.0");
   long code = 0;
   CURLcode r = curl_easy_perform(c);
   if (r == CURLE_OK) curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);

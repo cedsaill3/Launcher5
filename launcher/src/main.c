@@ -133,25 +133,25 @@ static const char *PALETTE_NAMES[] = {
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
 enum { SEC_HOME, SEC_FAV, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_PAYLOAD, SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS,
-       SEC_NX, SEC_NX2, SEC_PS2, SEC_WII, SEC_USER, SEC_COUNT = SEC_USER + UCAT_MAX };   /* SEC_USER… : categories de l'utilisateur */
+       SEC_NX, SEC_NX2, SEC_PS2, SEC_WII, SEC_X360, SEC_USER, SEC_COUNT = SEC_USER + UCAT_MAX };   /* SEC_USER… : categories de l'utilisateur */
 static const char *SEC_NAMES[SEC_COUNT] = {
   "Mes dossiers", "Favoris", "Jeux PS5", "Jeux PS4", "Médias", "Homebrews", "Émulateurs", "Payloads", "Plus joués",
-  "Récents", "Mods", "Xplorer", "Paramètres", "Switch 1", "Switch 2", "Jeux PS2", "Jeux Wii"
+  "Récents", "Mods", "Xplorer", "Paramètres", "Switch 1", "Switch 2", "Jeux PS2", "Jeux Wii", "Jeux Xbox 360"
 };
 /* ordre d'affichage des sections (« Mes dossiers » apres les emulateurs) */
-static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_PS2, SEC_WII, SEC_NX, SEC_NX2,
+static const int SEC_ORDER[SEC_COUNT] = { SEC_FAV, SEC_PS5, SEC_PS4, SEC_PS2, SEC_WII, SEC_X360, SEC_NX, SEC_NX2,
                                           SEC_USER, SEC_USER + 1, SEC_USER + 2, SEC_USER + 3, SEC_USER + 4, SEC_USER + 5, SEC_USER + 6, SEC_USER + 7,
                                           SEC_MEDIA, SEC_HB, SEC_EMU, SEC_HOME, SEC_PAYLOAD,
                                           SEC_TOP, SEC_RECENT, SEC_MODS, SEC_XPL, SEC_SYS };
 static int sec_pos(int s) { int i = 0; while (i < SEC_COUNT - 1 && SEC_ORDER[i] != s) i++; return i; }
 /* sections triees par nom : saut par lettre (L2 / R2) */
 #define SEC_SORTED_BY_NAME(s) ((s) != SEC_HOME && (s) != SEC_RECENT && (s) != SEC_TOP)
-static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE", "SWITCH 1", "SWITCH 2", "PS2", "WII" };
+static const char *KIND_LABEL[KIND_COUNT] = { "JEU PS5", "JEU PS4", "HOMEBREW", "PAYLOAD", "MÉDIA", "RÉGLAGE", "SWITCH 1", "SWITCH 2", "PS2", "WII", "XBOX 360" };
 #define IS_NX(k) ((k) == KIND_SWITCH || (k) == KIND_SWITCH2)
 static const char *VIEW_NAMES[VIEW_COUNT] = { "Cover Flow", "Grille", "Carrousel", "Éventail" };
 
 /* Un contenu peut apparaitre dans plusieurs sections (ex. VLC : Homebrews et Medias) */
-static const int CAT_SEC[CAT_COUNT] = { -1, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_NX, SEC_NX2, SEC_PS2, SEC_WII };
+static const int CAT_SEC[CAT_COUNT] = { -1, SEC_PS5, SEC_PS4, SEC_MEDIA, SEC_HB, SEC_EMU, SEC_NX, SEC_NX2, SEC_PS2, SEC_WII, SEC_X360 };
 static int cat_sec(int c) { return c < CAT_COUNT ? CAT_SEC[c] : SEC_USER + c - CAT_COUNT; }
 static int sec_match(int sec, const App *a) {
   if (a->forced != CAT_AUTO) return sec == cat_sec(a->forced);   /* categorie choisie a la main : celle-la seulement */
@@ -167,6 +167,7 @@ static int sec_match(int sec, const App *a) {
   case SEC_NX2: return a->kind == KIND_SWITCH2;
   case SEC_PS2: return a->kind == KIND_PS2;
   case SEC_WII: return a->kind == KIND_WII;
+  case SEC_X360: return a->kind == KIND_X360;
   }
   return 0;
 }
@@ -605,7 +606,7 @@ static int app_tag(App *a, int f) {
 
 static const char *sec_name(int s) { return s >= SEC_USER ? S.menu.ucats[s - SEC_USER] : SEC_NAMES[s]; }
 static const char *sec_icon(int s) {              /* categorie de l'utilisateur : ses premieres lettres */
-  static const char *const ICON[SEC_USER] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙", "NS", "NS2", "PS2", "WII" };
+  static const char *const ICON[SEC_USER] = { "▤", "★", "PS5", "PS4", "▶", "HB", "EMU", "ELF", "↑", "◷", "MOD", "⇆", "⚙", "NS", "NS2", "PS2", "WII", "360" };
   static char b[UCAT_MAX][16];
   if (s < SEC_USER) return ICON[s];
   char *o = b[s - SEC_USER];
@@ -839,7 +840,7 @@ static void compute_vibe(App *a, SDL_Surface *src) {
 static SDL_Texture *cover(App *a) {
   if (a->tex || a->tex_failed) return a->tex;
   SDL_Surface *s = a->icon[0] ? IMG_Load(a->icon) : NULL;
-  if (s && (a->kind0 == KIND_PS2 || a->kind0 == KIND_WII) && s->h > s->w) {   /* jaquette verticale : le haut, au format carre */
+  if (s && (a->kind0 == KIND_PS2 || a->kind0 == KIND_WII || a->kind0 == KIND_X360) && s->h > s->w) {   /* jaquette verticale : le haut, au format carre */
     SDL_Surface *q = SDL_CreateRGBSurfaceWithFormat(0, s->w, s->w, 32, SDL_PIXELFORMAT_ARGB8888);
     if (q) { SDL_BlitSurface(s, &(SDL_Rect){ 0, 0, s->w, s->w }, q, NULL); SDL_FreeSurface(s); s = q; }
   }
@@ -884,7 +885,10 @@ static struct {
   SDL_mutex *mx;
   int busy, done, custom, online, offline, prefetch;
   char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN], serial[16];
-  int ps2;                                       /* 1 : jeu PS2, 2 : jeu Wii */
+  int ps2;                                       /* 1 : jeu PS2, 2 : jeu Wii, 3 : jeu Xbox 360 */
+  int kind;                                      /* categorie ou le jeu est range */
+  int later; Uint32 again;                       /* pas de reponse : a redemander, pas avant « again » */
+  char title[NAME_LEN], alt[PATH_LEN];           /* jaquette trouvee par le nom : cache/<id>.k<categorie> */
   SDL_Surface *out;
 } BX;
 
@@ -1013,9 +1017,19 @@ static int covers_index(void) {
 }
 
 /* Jaquette de la base. 1 : trouvee, 0 : ce jeu n'en a pas, -1 : pas de reseau */
+/* Wikipedia refuse les demandes trop serrees : une a la fois, espacees */
+static long wiki_get(const char *url, unsigned char **d, size_t *n, size_t max) {
+  static Uint32 last;
+  Uint32 t = SDL_GetTicks();
+  if (last && t - last < 1000) SDL_Delay(1000 - (t - last));
+  long code = plat_https_get(url, d, n, max);
+  last = SDL_GetTicks();
+  return code == 429 || code >= 500 ? 0 : code;   /* 0 : a redemander plus tard */
+}
+
 static int cover_part(const char *url, SDL_Surface **out, int front) {
   unsigned char *d; size_t n;
-  long code = plat_https_get(url, &d, &n, 4 << 20);
+  long code = strstr(url, ".wikimedia.org/") ? wiki_get(url, &d, &n, 4 << 20) : plat_https_get(url, &d, &n, 4 << 20);
   if (!code) return -1;
   if (code != 200) return 0;
   SDL_Surface *s = argb(IMG_Load_RW(SDL_RWFromConstMem(d, (int)n), 1));
@@ -1026,6 +1040,7 @@ static int cover_part(const char *url, SDL_Surface **out, int front) {
   if (front && s->w > s->h) {                    /* boite depliee (dos, tranche, devant) : le devant, a droite */
     int fw = s->h * 135 / 190;
     r.x = s->w - fw + (fw - r.w) / 2;
+    if (front == 2) { r.x = s->w - fw; r.w = fw; }   /* Xbox 360 : le titre va souvent d'un bord a l'autre, rien n'est coupe */
   }
   if (b) stretch_smooth(s, r, b, NULL);
   SDL_FreeSurface(s);
@@ -1052,6 +1067,43 @@ static int wii_cover(const char *id, SDL_Surface **out) {
       int r = cover_part(url, out, 1);
       if (r) return r;
     }
+  return 0;
+}
+
+/* Jaquette d'un jeu Xbox 360, par son numero : XboxUnity, la base qu'utilise PS5X360. Elle en a
+   souvent plusieurs : l'officielle la mieux notee, au format boite depliee de preference. */
+static int x360_cover(const char *id, SDL_Surface **out) {
+  char url[160];
+  unsigned char *d; size_t n;
+  *out = NULL;
+  snprintf(url, sizeof url, "https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=%s", id);
+  long code = plat_https_get(url, &d, &n, 2 << 20);
+  if (!code) return -1;
+  if (code != 200) return code >= 500 ? -1 : 0;
+  json_t *j = json_loadb((const char *)d, n, 0, NULL), *c;
+  free(d);
+  if (!j) return 0;
+  char best[3][16] = { "", "", "" };
+  int note[3] = { -1, -1, -1 };
+  size_t i;
+  json_array_foreach(json_object_get(j, "Covers"), i, c) {
+    const char *cid = json_string_value(json_object_get(c, "CoverID")), *of = json_string_value(json_object_get(c, "Official")), *ra = json_string_value(json_object_get(c, "Rating"));
+    if (!cid || !cid[0] || strlen(cid) > 12 || strspn(cid, "0123456789") != strlen(cid)) continue;
+    int v = (of && of[0] == '1' ? 1000 : 0) + (ra ? atoi(ra) : 0);
+    for (int k = 0; k < 3; k++)
+      if (v > note[k]) {
+        for (int m = 2; m > k; m--) { note[m] = note[m - 1]; memcpy(best[m], best[m - 1], sizeof best[m]); }
+        note[k] = v;
+        snprintf(best[k], sizeof best[k], "%s", cid);
+        break;
+      }
+  }
+  json_decref(j);
+  for (int k = 0; k < 3 && best[k][0]; k++) {
+    snprintf(url, sizeof url, "https://xboxunity.net/Resources/Lib/Cover.php?size=large&cid=%s", best[k]);
+    int r = cover_part(url, out, 2);
+    if (r) return r;
+  }
   return 0;
 }
 
@@ -1100,6 +1152,255 @@ static int ps2_cover(const char *serial, SDL_Surface **out) {
   return cover_from(url, out);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jaquettes trouvees par le nom du jeu : GameTDB pour la Switch, puis  */
+/* l'image de la boite sur Wikipedia pour toutes les consoles           */
+/* ------------------------------------------------------------------ */
+/* nom reduit a ses lettres et chiffres, sans accents : « Pokémon™ : Épée » -> « pokemonepee » */
+static void name_key(const char *s, char *o, size_t n) {
+  static const char AC[65] = "aaaaaaaceeeeiiiidnooooo.ouuuuypsaaaaaaaceeeeiiiidnooooo.ouuuuypy";
+  size_t k = 0;
+  for (const unsigned char *c = (const unsigned char *)s; *c && k + 4 < n; c++) {
+    if (*c == 0xC3 && c[1] >= 0x80 && c[1] < 0xC0) { char a = AC[*++c - 0x80]; if (a != '.') o[k++] = a; }
+    else if (*c == '&') { memcpy(o + k, "and", 3); k += 3; }
+    else if (*c < 0x80 && isalnum(*c)) o[k++] = (char)tolower(*c);
+  }
+  o[k] = 0;
+}
+
+static void url_text(const char *s, char *o, size_t n) {
+  size_t k = 0;
+  for (const unsigned char *c = (const unsigned char *)s; *c && k + 4 < n; c++)
+    if (isalnum(*c)) o[k++] = (char)*c; else k += (size_t)snprintf(o + k, n - k, "%%%02X", *c);
+  o[k] = 0;
+}
+
+/* image entiere, ramenee au format des boitiers (le logo de la console est sur le bord) */
+static int cover_whole(const char *url, SDL_Surface **out) {
+  unsigned char *d; size_t n;
+  long code = plat_https_get(url, &d, &n, 4 << 20);
+  if (!code) return -1;
+  if (code != 200) return 0;
+  SDL_Surface *s = argb(IMG_Load_RW(SDL_RWFromConstMem(d, (int)n), 1));
+  free(d);
+  if (!s) return 0;
+  SDL_Surface *b = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
+  SDL_Rect r = { 0, 0, s->w, s->h };
+  int ok = b && s->w * 10 < s->h * 9, red = 0;
+  static const int PT[6][2] = { { 50, 12 }, { 50, 93 }, { 4, 50 }, { 96, 50 }, { 4, 85 }, { 96, 85 } };
+  for (int i = 0; i < 6; i++) {                  /* fond rouge uni « Nintendo eShop » : jeu sans vraie boite */
+    Uint32 c = ((Uint32 *)s->pixels)[(s->h * PT[i][1] / 100) * (s->pitch / 4) + s->w * PT[i][0] / 100];
+    red += ((c >> 16) & 255) > 160 && ((c >> 8) & 255) < 40 && (c & 255) < 50;
+  }
+  if (red == 6) ok = 0;
+  if (ok) stretch_smooth(s, r, b, NULL);
+  SDL_FreeSurface(s);
+  if (!ok) { if (b) SDL_FreeSurface(b); return red == 6 ? 2 : 0; }
+  *out = b;
+  return 1;
+}
+
+/* « AABPA = Mario Kart 8 Deluxe » : liste GameTDB des jeux Switch, redemandee chaque mois */
+static int nx_cover(const char *title, SDL_Surface **out) {
+  static char *list;
+  static Uint32 retry;
+  if (!list) {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/cache/switch-noms.txt", plat_data_dir());
+    if (!recent_file(p, 30) && (!retry || SDL_TICKS_PASSED(SDL_GetTicks(), retry))) {
+      unsigned char *d; size_t n;
+      retry = SDL_GetTicks() + 600000;
+      if (plat_https_get("https://www.gametdb.com/switchtdb.txt?LANG=EN", &d, &n, 8 << 20) == 200) {
+        FILE *f = n > 10000 ? fopen(p, "wb") : NULL;
+        if (f) { size_t w = fwrite(d, 1, n, f); if (fclose(f) || w != n) remove(p); }
+        free(d);
+      }
+    }
+    FILE *f = fopen(p, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n > 0 && (list = malloc((size_t)n + 1))) list[fread(list, 1, (size_t)n, f)] = 0;
+    fclose(f);
+    if (!list) return -1;
+  }
+  char want[NAME_LEN], key[NAME_LEN], t[NAME_LEN], ids[4][8];
+  name_key(title, want, sizeof want);
+  if (!want[0]) return 0;
+  /* le nom exact ; sinon une compilation qui contient le jeu (« Super Mario Galaxy + Super Mario Galaxy 2 ») */
+  static const char *const MINE[L_COUNT] = { "FR", "EN", "ES", "DE", "IT", "PT" };
+  const char *mine = MINE[i18n_lang()], *const REG[5] = { mine, "EN", "US", "FR", "JA" };
+  for (int pass = 0; pass < 2; pass++) {
+    int n = 0;
+    for (const char *l = list; l && *l && n < 4; l = strchr(l, '\n'), l = l ? l + 1 : NULL) {
+      size_t len = strcspn(l, "\r\n");
+      if (len < 9 || len - 8 >= sizeof t || strncmp(l + 5, " = ", 3)) continue;
+      memcpy(t, l + 8, len - 8); t[len - 8] = 0;
+      int hit = 0;
+      if (!pass) { name_key(t, key, sizeof key); hit = !strcmp(key, want); }
+      else if (strstr(t, " + "))
+        for (char *a = t; a && !hit; ) {
+          char *e = strstr(a, " + ");
+          if (e) *e = 0;
+          name_key(a, key, sizeof key);
+          hit = !strcmp(key, want);
+          a = e ? e + 3 : NULL;
+        }
+      if (hit) { memcpy(ids[n], l, 5); ids[n++][5] = 0; }
+    }
+    for (int i = 0; i < n; i++)
+      for (int k = 0; k < 2; k++)
+        for (int g = 0; g < 5; g++) {
+          if (g && !strcmp(REG[g], mine)) continue;
+          char url[160];
+          snprintf(url, sizeof url, "https://art.gametdb.com/switch/%s/%s/%s.jpg", k ? "coverHQ" : "coverM", REG[g], ids[i]);
+          int r = cover_whole(url, out);
+          if (r == 2) { k = 2; break; }          /* image « eShop » : les autres sont pareilles */
+          if (r) return r;
+        }
+  }
+  return 0;
+}
+
+static int year_in(const char *s) {              /* « 2023 video game » -> 2023 */
+  for (; s && *s; s++)
+    if ((!strncmp(s, "19", 2) || !strncmp(s, "20", 2)) && isdigit((unsigned char)s[2]) && isdigit((unsigned char)s[3]) && !isdigit((unsigned char)s[4])) return atoi(s);
+  return 0;
+}
+
+/* La page du jeu doit porter exactement son nom ; si plusieurs jeux ont le meme, le plus recent
+   pour les consoles d'aujourd'hui, le plus ancien pour la PS2 et la Wii. */
+static int wiki_cover(const char *title, int kind, SDL_Surface **out) {
+  char want[NAME_LEN], key[NAME_LEN], clean[NAME_LEN], q[NAME_LEN * 3 + 4], url[NAME_LEN * 3 + 400], pic[600] = "";
+  size_t k = 0;
+  for (const char *c = title; *c && k + 1 < sizeof clean; c++) {   /* sans ™ ® © */
+    if (!strncmp(c, "\xE2\x84\xA2", 3)) { c += 2; continue; }
+    if (!strncmp(c, "\xC2\xAE", 2) || !strncmp(c, "\xC2\xA9", 2)) { c++; continue; }
+    clean[k++] = *c;
+  }
+  clean[k] = 0;
+  name_key(clean, want, sizeof want);
+  if (!want[0]) return 0;
+  url_text(clean, q, sizeof q);
+  snprintf(url, sizeof url, "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=10&gsrsearch=%s%%20video%%20game"
+           "&prop=pageimages%%7Cpageprops&ppprop=wikibase-shortdesc&piprop=thumbnail&pithumbsize=500&pilicense=any&pilimit=10", q);
+  unsigned char *d; size_t n;
+  long code = wiki_get(url, &d, &n, 1 << 20);
+  if (code != 200) return -1;
+  json_t *j = json_loadb((const char *)d, n, 0, NULL), *pg;
+  free(d);
+  const char *id;
+  int old = kind == KIND_PS2 || kind == KIND_WII || kind == KIND_X360, best = 0, found = 0;
+  json_object_foreach(json_object_get(json_object_get(j, "query"), "pages"), id, pg) {
+    const char *t = json_string_value(json_object_get(pg, "title"));
+    const char *ds = json_string_value(json_object_get(json_object_get(pg, "pageprops"), "wikibase-shortdesc"));
+    json_t *o = json_object_get(pg, "thumbnail");
+    const char *src = json_string_value(json_object_get(o, "source"));
+    if (!t) continue;
+    const char *par = strstr(t, " (");
+    char base[NAME_LEN];
+    snprintf(base, sizeof base, "%.*s", (int)(par ? (size_t)(par - t) : strlen(t)), t);
+    name_key(base, key, sizeof key);
+    if (strcmp(key, want)) continue;
+    if (!(par && strstr(par, "game")) && !(ds && (strstr(ds, "game") || strstr(ds, "Game")))) continue;
+    if (ds && (strstr(ds, "series") || strstr(ds, "franchise") || strstr(ds, "film"))) continue;
+    int y = par ? year_in(par) : 0;
+    if (!y) y = year_in(ds);
+    if (found && (!y || (best && (old ? y >= best : y <= best)))) continue;
+    best = y; found = 1;
+    /* le bon jeu, mais sans image de boite : rien plutot que la boite d'un autre */
+    pic[0] = 0;
+    if (src && strlen(src) < sizeof pic && json_integer_value(json_object_get(o, "width")) * 10 < json_integer_value(json_object_get(o, "height")) * 9)
+      snprintf(pic, sizeof pic, "%s", src);
+  }
+  json_decref(j);
+  return pic[0] ? cover_from(pic, out) : 0;
+}
+
+/* « The Last of Us Remastered » -> « The Last of Us » : nom sans l'edition. 0 : rien a retirer */
+static int plain_title(const char *title, char *o, size_t n) {
+  static const char *const ED[] = { "game of the year edition", "complete edition", "definitive edition", "digital deluxe edition", "deluxe edition",
+    "ultimate edition", "gold edition", "premium edition", "standard edition", "enhanced edition", "anniversary edition", "special edition",
+    "director's cut", "directors cut", "remastered", "goty edition", "goty", "ps4 & ps5", "ps4 and ps5", "ps4", "ps5", "edition" };
+  int cut = 0;
+  snprintf(o, n, "%s", title);
+  for (int again = 1; again; ) {
+    size_t l = strlen(o);
+    while (l && (strchr(" -:([)]", o[l - 1]) || !strncmp(o + (l > 2 ? l - 3 : 0), "\xE2\x80\x93", 3) || !strncmp(o + (l > 2 ? l - 3 : 0), "\xE2\x84\xA2", 3)))
+      l -= (unsigned char)o[l - 1] < 0x80 ? 1 : 3;
+    o[l] = 0;
+    again = 0;
+    for (size_t i = 0; i < sizeof ED / sizeof *ED && !again; i++) {
+      size_t e = strlen(ED[i]);
+      if (l > e + 2 && strchr(" (-:[", o[l - e - 1]) && !strcasecmp(o + l - e, ED[i])) { o[l - e] = 0; cut = again = 1; }
+    }
+  }
+  return cut && o[0];
+}
+
+/* Jeu PS5 pas encore dans la liste de la base : son numero est aussi dans sa fiche */
+static int concept_cover(const char *id, SDL_Surface **out) {
+  char p[PATH_LEN], url[256];
+  if (strncmp(id, "PPSA", 4)) return 0;
+  snprintf(p, sizeof p, "%s/user/appmeta/%s/param.json", plat_root(), id);
+  json_t *j = json_load_file(p, 0, NULL);
+  const char *c = json_string_value(json_object_get(j, "conceptId"));
+  int r = 0;
+  if (c && strlen(c) >= 5 && strlen(c) < 16 && strspn(c, "0123456789") == strlen(c) && strcmp(c, id + 4)) {
+    snprintf(url, sizeof url, "%sc/%s.jpg", covers_url(), c);
+    r = cover_from(url, out);
+  }
+  json_decref(j);
+  return r;
+}
+
+/* 1 : image sans le bandeau de la console, 2 : jaquette complete, 0 : aucune, -1 : pas de reseau */
+static int cover_by_name(const char *id, const char *title, int kind, SDL_Surface **out) {
+  int r = 0, net = 0;
+  *out = NULL;
+  if (kind == KIND_PS5 && (r = concept_cover(id, out)) > 0) return 1;
+  net |= r < 0;
+  if (kind == KIND_SWITCH && (r = nx_cover(title, out)) > 0) return 2;
+  net |= r < 0;
+  if ((r = wiki_cover(title, kind, out)) > 0) return 1;
+  net |= r < 0;
+  char plain[NAME_LEN];
+  if (!r && plain_title(title, plain, sizeof plain)) {
+    if (kind == KIND_SWITCH && (r = nx_cover(plain, out)) > 0) return 2;
+    if ((r = wiki_cover(plain, kind, out)) > 0) return 1;
+    net |= r < 0;
+  }
+  return net ? -1 : 0;
+}
+
+/* logo du bandeau Switch 2, pris une fois sur Wikimedia Commons et garde dans le cache */
+#define LOGO_NX2 "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Nintendo_Switch_2_logo_transparent_without_text.svg/500px-Nintendo_Switch_2_logo_transparent_without_text.svg.png"
+static int logo_ready(void) {
+  char p[PATH_LEN];
+  unsigned char *d; size_t n;
+  snprintf(p, sizeof p, "%s/cache/logo-switch2.png", plat_data_dir());
+  if (access(p, R_OK) == 0) return 1;
+  if (wiki_get(LOGO_NX2, &d, &n, 1 << 20) != 200) return 0;
+  SDL_Surface *s = argb(IMG_Load_RW(SDL_RWFromConstMem(d, (int)n), 1));
+  free(d);
+  if (!s) return 0;
+  SDL_Surface *t = NULL;                         /* ramene a 40 points de haut, par moyenne : net a petite taille */
+  int th = 40, tw = s->w * th / s->h, ok = 0;
+  if (s->h >= th && (t = SDL_CreateRGBSurfaceWithFormat(0, tw, th, 32, SDL_PIXELFORMAT_ARGB8888))) {
+    for (int y = 0; y < th; y++)
+      for (int x = 0; x < tw; x++) {
+        int x0 = x * s->w / tw, x1 = (x + 1) * s->w / tw, y0 = y * s->h / th, y1 = (y + 1) * s->h / th, a = 0, c = 0;
+        for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++, c++) a += (int)(((Uint32 *)s->pixels)[v * (s->pitch / 4) + u] >> 24);
+        ((Uint32 *)t->pixels)[y * (t->pitch / 4) + x] = ((Uint32)(c ? a / c : 0) << 24) | 0xffffff;
+      }
+    ok = !IMG_SavePNG(t, p);
+    SDL_FreeSurface(t);
+  }
+  SDL_FreeSurface(s);
+  return ok;
+}
+
 static int official_cover(const char *id, SDL_Surface **out) {
   *out = NULL;
   if (strlen(id) != 9) return 0;                 /* PPSA01234 */
@@ -1121,8 +1422,8 @@ static int official_cover(const char *id, SDL_Surface **out) {
 static int box_worker(void *u) {
   (void)u;
   for (;;) {
-    char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN], serial[16] = "";
-    int ps2 = 0;
+    char id[ID_LEN], bg[PATH_LEN], icon[PATH_LEN], mine[2][PATH_LEN], cache[PATH_LEN], off[PATH_LEN], none[PATH_LEN], serial[16] = "", title[NAME_LEN], alt[PATH_LEN];
+    int ps2 = 0, kind = 0;
     SDL_LockMutex(BX.mx);
     int go = BX.busy && !BX.done, online = BX.online;
     if (go) {
@@ -1130,11 +1431,12 @@ static int box_worker(void *u) {
       memcpy(mine, BX.mine, sizeof mine); memcpy(cache, BX.cache, sizeof cache);
       memcpy(off, BX.off, sizeof off); memcpy(none, BX.none, sizeof none);
       memcpy(serial, BX.serial, sizeof serial); ps2 = BX.ps2;
+      memcpy(title, BX.title, sizeof title); memcpy(alt, BX.alt, sizeof alt); kind = BX.kind;
     }
     SDL_UnlockMutex(BX.mx);
     if (!go) { SDL_Delay(15); continue; }
     SDL_Surface *s = NULL;
-    int custom = 0;
+    int custom = 0, later = 0;
     for (int i = 0; i < 2 && !s; i++)            /* jaquette perso */
       if (access(mine[i], R_OK) == 0 && (s = argb(IMG_Load(mine[i])))) {
         SDL_Surface *d = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -1146,20 +1448,43 @@ static int box_worker(void *u) {
       SDL_Surface *d = SDL_CreateRGBSurfaceWithFormat(0, BOXW, BOXH, 32, SDL_PIXELFORMAT_ARGB8888);
       if (d) stretch_smooth(s, crop_to(s, BOXW, BOXH), d, NULL);
       SDL_FreeSurface(s);
-      if ((s = d)) custom = 2;
+      if ((s = d)) custom = 3;
     }
-    if (!s && online && (!ps2 || serial[0])) {   /* jaquette officielle : en cache, sinon telechargee */
+    if (!s && online && !IS_NX(kind) && (!ps2 || serial[0])) {   /* jaquette officielle : en cache, sinon telechargee */
       if (access(off, R_OK) == 0) {
         s = argb(IMG_Load(off));
         if (s && (s->w != BOXW || s->h != BOXH)) { SDL_FreeSurface(s); s = NULL; }
       }
       if (!s && !BX.offline && !recent_file(none, 7)) {   /* « pas de jaquette » redemande chaque semaine */
-        int r = ps2 == 2 ? wii_cover(serial, &s) : ps2 ? ps2_cover(serial, &s) : official_cover(id, &s);
+        int r = ps2 == 3 ? x360_cover(serial, &s) : ps2 == 2 ? wii_cover(serial, &s) : ps2 ? ps2_cover(serial, &s) : official_cover(id, &s);
         if (r > 0) { IMG_SaveJPG(s, off, 90); plat_log("jaquette officielle : %s", id); }
         else if (r == 0) { FILE *f = fopen(none, "w"); if (f) fclose(f); }   /* pas de jaquette : on ne redemande pas */
         else { BX.offline = 1; plat_log("jaquettes officielles : pas d'acces a la base (GitHub)"); }
       }
-      if (s) custom = 2;                         /* officielle : sous le bandeau, sans titre */
+      if (s) custom = ps2 ? 3 : 2;               /* officielle : sous le bandeau, sans titre ; PS2, Wii et Xbox 360 ont le leur */
+    }
+    if (!s && online && alt[0]) {                /* sinon par le nom du jeu, pour la categorie ou il est range */
+      static Uint32 wait;                        /* pas de reponse : on attend un peu avant de redemander */
+      char f[2][PATH_LEN + 8], no[PATH_LEN + 8];
+      snprintf(f[0], sizeof f[0], "%s.jpg", alt);
+      snprintf(f[1], sizeof f[1], "%s.full.jpg", alt);
+      snprintf(no, sizeof no, "%s.none", alt);
+      for (int i = 0; i < 2 && !s; i++)
+        if (access(f[i], R_OK) == 0 && (s = argb(IMG_Load(f[i])))) {
+          if (s->w != BOXW || s->h != BOXH) { SDL_FreeSurface(s); s = NULL; }
+          else custom = 2 + i;
+        }
+      if (!s && !recent_file(no, 7)) {
+        if (wait && !SDL_TICKS_PASSED(SDL_GetTicks(), wait)) later = 1;
+        else {
+        int r = cover_by_name(id, title, kind, &s);
+        if (r > 0) { IMG_SaveJPG(s, f[r - 1], 92); custom = r + 1; plat_log("jaquette trouvee par le nom : %s", id); }
+        else if (!r) { FILE *o = fopen(no, "w"); if (o) fclose(o); }
+        else { wait = SDL_GetTicks() + 60000; later = 1; }
+        }
+      }
+      if (custom == 2 && kind == KIND_SWITCH2) logo_ready();
+      if (later) { SDL_LockMutex(BX.mx); BX.again = wait; SDL_UnlockMutex(BX.mx); }
     }
     if (!s && access(cache, R_OK) == 0) {        /* deja fabriquee */
       s = argb(IMG_Load(cache));
@@ -1168,7 +1493,7 @@ static int box_worker(void *u) {
     if (!s && (s = box_compose(bg, icon))) IMG_SaveJPG(s, cache, 90);
     SDL_LockMutex(BX.mx);
     if (BX.prefetch && s) { SDL_FreeSurface(s); s = NULL; }
-    BX.out = s; BX.custom = custom; BX.done = 1;
+    BX.out = s; BX.custom = custom; BX.later = later; BX.done = 1;
     SDL_UnlockMutex(BX.mx);
   }
   return 0;
@@ -1210,7 +1535,12 @@ static int box_submit(App *a, int prefetch) {
     snprintf(BX.bg, sizeof BX.bg, "%s", a->bg);
     snprintf(BX.icon, sizeof BX.icon, "%s", a->icon);
     snprintf(BX.serial, sizeof BX.serial, "%s", a->serial);
-    BX.ps2 = a->kind0 == KIND_PS2 ? 1 : a->kind0 == KIND_WII ? 2 : 0;
+    BX.ps2 = a->kind0 == KIND_PS2 ? 1 : a->kind0 == KIND_WII ? 2 : a->kind0 == KIND_X360 ? 3 : 0;
+    BX.kind = a->kind;
+    snprintf(BX.title, sizeof BX.title, "%s", a->title);
+    BX.alt[0] = 0;                               /* les jeux seulement : un homebrew n'a pas de boite */
+    if ((a->kind == KIND_PS5 || a->kind == KIND_PS4 || IS_NX(a->kind) || a->kind == KIND_PS2 || a->kind == KIND_WII || a->kind == KIND_X360))
+      snprintf(BX.alt, sizeof BX.alt, "%s/cache/%s.k%d", plat_data_dir(), sid, a->kind);
     snprintf(BX.mine[0], sizeof BX.mine[0], "%s/jaquettes/%s.jpg", plat_data_dir(), sid);
     snprintf(BX.mine[1], sizeof BX.mine[1], "%s/jaquettes/%s.png", plat_data_dir(), sid);
     snprintf(BX.cache, sizeof BX.cache, "%s/cache/%s.box.jpg", plat_data_dir(), sid);   /* modele boitier */
@@ -1239,7 +1569,8 @@ static void box_poll(void) {
   SDL_LockMutex(BX.mx);
   SDL_Surface *s = NULL;
   char id[ID_LEN] = "";
-  int custom = 0, got = BX.busy && BX.done, busy = BX.busy, pref = BX.prefetch;
+  int custom = 0, got = BX.busy && BX.done, busy = BX.busy, pref = BX.prefetch, later = BX.later;
+  Uint32 again = BX.again;
   if (got) { s = BX.out; BX.out = NULL; custom = BX.custom; snprintf(id, sizeof id, "%s", BX.id); BX.busy = BX.done = 0; }
   SDL_UnlockMutex(BX.mx);
   if (!got) {                                    /* fil libre : jaquette demandee, sinon prechargement */
@@ -1250,10 +1581,25 @@ static void box_poll(void) {
       App *a = &S.menu.apps[i];
       if (!a->box_state && !a->box_pref && a->kind != KIND_SYSTEM) { if (box_submit(a, 1)) a->box_pref = 1; return; }
     }
+    if (again && SDL_TICKS_PASSED(SDL_GetTicks(), again))   /* celles restees sans reponse */
+      for (int i = 0; i < S.menu.napps; i++)
+        if (S.menu.apps[i].box_later) { box_submit(&S.menu.apps[i], 1); return; }
     return;
   }
   App *a = menu_find_app(&S.menu, id);
-  if (pref) { if (s) SDL_FreeSurface(s); return; }   /* prechargement : rien a afficher */
+  if (a && later) a->box_later = 1;
+  if (pref) {                                    /* prechargement : rien a afficher, sauf si la vraie jaquette vient d'arriver */
+    if (s) SDL_FreeSurface(s);
+    if (a && a->box_later && !later) {
+      a->box_later = 0;
+      if (custom && a->box_state >= 2) {
+        if (a->boxtex) { SDL_DestroyTexture(a->boxtex); a->boxtex = NULL; }
+        a->box_state = 0;
+        drop_tiles(a);
+      }
+    }
+    return;
+  }
   if (a && s) {
     a->boxtex = SDL_CreateTextureFromSurface(S.r, s);
     a->box_state = a->boxtex ? 2 : 3;
@@ -1309,14 +1655,15 @@ static void box_title(App *a, int w, int h) {
 static uint32_t mix_color(uint32_t c, uint32_t t, float k);
 /* contenu d'une jaquette boite (w x h) dans la cible de rendu courante :
    un boitier en plastique bleu, la jaquette dedans, bandeau PS5 / PS4 en haut */
-/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, switch.png, switch2.png, ps2.png, wii.png, homebrew.png, autre.png (PNG dont la zone
+/* Boitiers en images : /data/launcher5/boitiers/ps5.png, ps4.png, switch.png, switch2.png, ps2.png, wii.png, xbox360.png, homebrew.png, autre.png (PNG dont la zone
    de la jaquette est transparente). La fenetre est reperee toute seule dans l'image. */
-static struct { SDL_Texture *t, *sp; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[9];
+static struct { SDL_Texture *t, *sp, *bare; float x, y, w, h; uint32_t edge; int tried; } CASEIMG[10];
 
 static void case_img_forget(void) {
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 10; i++) {
     if (CASEIMG[i].t) SDL_DestroyTexture(CASEIMG[i].t);
     if (CASEIMG[i].sp) SDL_DestroyTexture(CASEIMG[i].sp);
+    if (CASEIMG[i].bare) SDL_DestroyTexture(CASEIMG[i].bare);
     memset(&CASEIMG[i], 0, sizeof CASEIMG[i]);
   }
 }
@@ -1325,10 +1672,10 @@ static int case_img(App *a) {                    /* numero de l'image du boitier
   /* homebrews : homebrew.png ; payloads : payload.png, sinon celui des homebrews ;
      sans image, le boitier dessine (rouge pour les homebrews) */
   int k = a->kind == KIND_PS5 ? 0 : a->kind == KIND_PS4 ? 1 : a->kind == KIND_HOMEBREW ? 3 : a->kind == KIND_PAYLOAD ? 4
-        : IS_NX(a->kind) ? (a->kind == KIND_SWITCH2 ? 6 : 5) : a->kind == KIND_PS2 ? 7 : a->kind == KIND_WII ? 8 : 2;
+        : IS_NX(a->kind) ? (a->kind == KIND_SWITCH2 ? 6 : 5) : a->kind == KIND_PS2 ? 7 : a->kind == KIND_WII ? 8 : a->kind == KIND_X360 ? 9 : 2;
   for (;;) {
   if (!CASEIMG[k].tried) {
-    static const char *const NAMES[9] = { "ps5", "ps4", "autre", "homebrew", "payload", "switch", "switch2", "ps2", "wii" };
+    static const char *const NAMES[10] = { "ps5", "ps4", "autre", "homebrew", "payload", "switch", "switch2", "ps2", "wii", "xbox360" };
     CASEIMG[k].tried = 1;
     char path[PATH_LEN];
     SDL_Surface *s = NULL;
@@ -1357,6 +1704,11 @@ static int case_img(App *a) {                    /* numero de l'image du boitier
         if (ts) {
           CASEIMG[k].sp = SDL_CreateTextureFromSurface(S.r, ts);
           SDL_FreeSurface(ts);
+        }
+        if (k == 5 || k == 6) {                  /* Switch : sans l'etiquette du coin, pour les jaquettes qui ont leur logo */
+          for (int y = t; y <= b; y++) memset(px + y * pitch + l, 0, (size_t)(r - l + 1) * 4);
+          CASEIMG[k].bare = SDL_CreateTextureFromSurface(S.r, s);
+          if (CASEIMG[k].bare) SDL_SetTextureBlendMode(CASEIMG[k].bare, SDL_BLENDMODE_BLEND);
         }
       } else plat_log("boitier en image : %s sans zone transparente au centre", path);
       #undef AL
@@ -1401,6 +1753,25 @@ static void payload_art(App *a, SDL_Texture *ic, int iw, int ih, int top) {
     draw_text(iw >= 200 ? S.f26 : S.f22, a->ver, cx, cy + r + (iw >= 200 ? 18 : 8), mix_color(c, 0xffffff, 0.65f), 1, iw - 16);
 }
 
+/* bandeau fin des boites Switch, pour une image qui n'a pas le sien */
+static void nx_band(const App *a, int w, int bh) {
+  fill_round(0, 0, w, bh, 0, 0xe60012, 255);
+  SDL_Texture *t = NULL;
+  if (a->kind == KIND_SWITCH2) {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/cache/logo-switch2.png", plat_data_dir());
+    if (access(p, R_OK) == 0) t = IMG_LoadTexture(S.r, p);
+  }
+  if (t) {                                       /* dessine une fois par tuile : le logo n'est pas garde en memoire */
+    int tw, th, lh = bh * 64 / 100;
+    SDL_QueryTexture(t, NULL, NULL, &tw, &th);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    SDL_Rect d = { bh * 30 / 100, (bh - lh) / 2, tw * lh / (th ? th : 1), lh };
+    SDL_RenderCopy(S.r, t, NULL, &d);
+    SDL_DestroyTexture(t);
+  } else if (w >= 260) draw_text(S.f22, KIND_LABEL[a->kind], 12, (bh - TTF_FontHeight(S.f22)) / 2, 0xffffff, 0, w - 24);
+}
+
 static void draw_box_contents(App *a, int w, int h) {
   /* le boitier, au style choisi dans le theme ; rouge pour les homebrews (reconnus d'un coup d'oeil) */
   int hb = a->kind == KIND_HOMEBREW, cs = S.base->case_style;
@@ -1416,7 +1787,16 @@ static void draw_box_contents(App *a, int w, int h) {
       SDL_Rect sr = { 0, 0, tw, th };            /* recadree au format de la fenetre */
       if ((long)tw * in.h > (long)th * in.w) { sr.w = th * in.w / in.h; sr.x = (tw - sr.w) / 2; }
       else { sr.h = tw * in.h / in.w; sr.y = (th - sr.h) / 2; }
-      SDL_RenderCopy(S.r, art, &sr, NULL);
+      if (kind == 3 && IS_NX(a->kind)) sr = (SDL_Rect){ 0, 0, tw, th };   /* le logo est dans le coin : rien n'est coupe */
+      if (kind == 2 && IS_NX(a->kind)) {         /* image sans logo : bandeau de la console au-dessus */
+        int bh = in.h * 7 / 100, ah = in.h - bh;
+        sr = (SDL_Rect){ 0, 0, tw, th };
+        if ((long)tw * ah > (long)th * in.w) { sr.w = th * in.w / ah; sr.x = (tw - sr.w) / 2; }
+        else { sr.h = tw * ah / in.w; sr.y = (th - sr.h) / 2; }
+        SDL_Rect dr = { 0, bh, in.w, ah };
+        SDL_RenderCopy(S.r, art, &sr, &dr);
+        nx_band(a, in.w, bh);
+      } else SDL_RenderCopy(S.r, art, &sr, NULL);
       if (!kind && in.w >= 260) box_title(a, in.w, in.h);
     } else if (a->kind == KIND_PAYLOAD) {
       payload_art(a, cover(a), in.w, in.h, 0);
@@ -1429,12 +1809,14 @@ static void draw_box_contents(App *a, int w, int h) {
       if (in.w >= 260) box_title(a, in.w, in.h);
     }
     SDL_RenderSetViewport(S.r, NULL);
-    SDL_RenderCopy(S.r, CASEIMG[ci].t, NULL, NULL);
+    SDL_RenderCopy(S.r, kind >= 2 && CASEIMG[ci].bare ? CASEIMG[ci].bare : CASEIMG[ci].t, NULL, NULL);
     return;
   }
   uint32_t cb, cl, cd, cr;
   int ca = 255;                                  /* opacite du plastique */
-  switch (hb && cs != CASE_NONE ? -1 : (IS_NX(a->kind) || a->kind == KIND_WII) && cs != CASE_NONE && cs != CASE_STEEL ? -2 : cs) {
+  switch (hb && cs != CASE_NONE ? -1 : (IS_NX(a->kind) || a->kind == KIND_WII) && cs != CASE_NONE && cs != CASE_STEEL ? -2
+          : a->kind == KIND_X360 && cs != CASE_NONE && cs != CASE_STEEL ? -3 : cs) {
+  case -3:          cb = 0x8dbb3f; cl = 0xd6ee9c; cd = 0x46651a; cr = 0xe4f5bd; break;   /* Xbox 360 : plastique vert */
   case -2:          cb = 0xe8ebef; cl = 0xffffff; cd = 0x98a1ac; cr = 0xffffff; break;   /* Switch : plastique clair */
   case -1:          cb = 0xc81e24; cl = 0xff8a8a; cd = 0x6e0b0e; cr = 0xffb0b0; break;
   case CASE_BLACK:  cb = 0x15171c; cl = 0x4a505c; cd = 0x050608; cr = 0x6a717e; break;
@@ -1469,15 +1851,15 @@ static void draw_box_contents(App *a, int w, int h) {
   SDL_RenderSetViewport(S.r, &in);
   int iw = in.w, ih = in.h;
   SDL_Texture *art = box_art(a);
-  int kind = a->box_state == 2 ? a->box_custom : 0;   /* 0 fabriquee, 1 perso, 2 officielle */
+  int kind = a->box_state == 2 ? a->box_custom : 0;   /* 0 fabriquee, 1 perso, 2 officielle, 3 officielle complete */
   int band = kind != 1 && cs != CASE_STEEL;      /* le steelbook n'a pas de bandeau */
-  if ((a->kind == KIND_PS2 || a->kind == KIND_WII) && kind == 2) band = 0;   /* ces jaquettes ont deja le leur */
-  int bh = band ? ih * 10 / 100 : 0;
-  if (art && kind == 2) {                        /* officielle : l'image sous le bandeau */
+  if (kind == 3) band = 0;                       /* jaquette complete : elle a deja le sien */
+  int bh = band ? ih * (kind == 2 && IS_NX(a->kind) ? 7 : 10) / 100 : 0;
+  if (art && kind >= 2) {                        /* officielle : l'image sous le bandeau */
     int tw, th;
     SDL_QueryTexture(art, NULL, NULL, &tw, &th);
     int ah = ih - bh, sh = tw * ah / iw;         /* recadrage au format de la place restante */
-    if (sh > th) sh = th;
+    if (sh > th || (kind == 3 && IS_NX(a->kind))) sh = th;   /* Switch : le logo est dans le coin, rien n'est coupe */
     SDL_Rect sr = { 0, (th - sh) / 2, tw, sh }, dr = { 0, bh, iw, ah };
     SDL_RenderCopy(S.r, art, &sr, &dr);
   } else if (art) SDL_RenderCopy(S.r, art, NULL, NULL);
@@ -1493,14 +1875,15 @@ static void draw_box_contents(App *a, int w, int h) {
     SDL_Rect bot = { 0, ih * 62 / 100, iw, ih - ih * 62 / 100 };
     if (S.shade_bottom) SDL_RenderCopy(S.r, S.shade_bottom, NULL, &bot);
   }
-  if (band) {                                    /* jaquette perso, steelbook : sans bandeau */
+  if (band && kind == 2 && IS_NX(a->kind)) nx_band(a, iw, bh);
+  else if (band) {                               /* jaquette perso, steelbook : sans bandeau */
     if (a->kind == KIND_PS4) {                   /* PS4 : bleu en degrade, texte blanc */
       for (int x = 0; x < iw; x += 3) {
         float t = (float)x / iw;
         uint32_t col = mix_color(0x0a3a9c, 0x168fd9, t);
         fill_round(x, 0, 3, bh, 0, col, 255);
       }
-    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0
+    } else fill_round(0, 0, iw, bh, 0, a->kind == KIND_PS5 ? 0xf6f6f8 : hb ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0 : a->kind == KIND_X360 ? 0x6ea524
                          : shade(S.th->accent, 0.8f), 255);
     fill_round(0, bh, iw, 2, 0, a->kind == KIND_PS5 ? 0x1a1a22 : 0xffffff, a->kind == KIND_PS5 ? 60 : 200);
     uint32_t tc = a->kind == KIND_PS5 ? 0x0a0a12 : 0xffffff;
@@ -2812,9 +3195,10 @@ static int case_spine(App *a, uint32_t *body, uint32_t *band) {
   default: *body = 0x1a56d6; break;
   }
   if ((IS_NX(a->kind) || a->kind == KIND_WII) && cs != CASE_STEEL && (cs != CASE_PHOTO || case_img(a) < 0)) *body = 0xdfe3e8;   /* plastique clair */
+  if (a->kind == KIND_X360 && cs != CASE_STEEL && (cs != CASE_PHOTO || case_img(a) < 0)) *body = 0x8dbb3f;
   if (cs == CASE_STEEL) *band = *body;
   else *band = a->kind == KIND_PS5 ? 0xf4f4f6 : a->kind == KIND_PS4 ? 0x0a3a9c
-             : a->kind == KIND_HOMEBREW ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0 : shade(S.base->accent, 0.8f);
+             : a->kind == KIND_HOMEBREW ? 0xa3151a : IS_NX(a->kind) ? 0xe01020 : a->kind == KIND_PS2 ? 0x0c0d11 : a->kind == KIND_WII ? 0x1f9fd0 : a->kind == KIND_X360 ? 0x6ea524 : shade(S.base->accent, 0.8f);
   return 1;
 }
 
@@ -4352,7 +4736,7 @@ static void draw(void) {
       App *r = resume_app();
       int s = !r ? -1 : r->forced != CAT_AUTO ? cat_sec(r->forced) : r->kind == KIND_PS5 ? SEC_PS5 : r->kind == KIND_PS4 ? SEC_PS4
             : r->kind == KIND_HOMEBREW ? SEC_HB : r->kind == KIND_MEDIA ? SEC_MEDIA
-            : r->kind == KIND_SWITCH ? SEC_NX : r->kind == KIND_SWITCH2 ? SEC_NX2 : r->kind == KIND_PS2 ? SEC_PS2 : r->kind == KIND_WII ? SEC_WII : -1;
+            : r->kind == KIND_SWITCH ? SEC_NX : r->kind == KIND_SWITCH2 ? SEC_NX2 : r->kind == KIND_PS2 ? SEC_PS2 : r->kind == KIND_WII ? SEC_WII : r->kind == KIND_X360 ? SEC_X360 : -1;
       if (s >= 0 && S.sec_has[s]) S.sec = s; else want_resume = 0;
     }
   }
@@ -4936,6 +5320,8 @@ static void set_category(int cat) {
   App *a = menu_find_app(&S.menu, cat_id);
   if (!a) return;
   menu_set_cat(&S.menu, cat_id, cat);
+  if (a->boxtex) { SDL_DestroyTexture(a->boxtex); a->boxtex = NULL; }
+  a->box_state = 0; a->box_pref = 0;             /* sa jaquette n'est pas la meme d'une console a l'autre */
   drop_tiles(a);                                 /* boitier et bandeau de la nouvelle categorie */
   save();
   if (cat == CAT_AUTO) { toast("Remis dans sa catégorie d'origine"); return; }
@@ -11149,8 +11535,8 @@ int main(int argc, char **argv) {
   {
     int n[KIND_COUNT] = { 0 };
     for (int i = 0; i < S.menu.napps; i++) if (S.menu.apps[i].kind >= 0 && S.menu.apps[i].kind < KIND_COUNT) n[S.menu.apps[i].kind]++;
-    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads, %d jeux Switch, %d jeux Switch 2, %d jeux PS2, %d jeux Wii", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW],
-             n[KIND_PAYLOAD], n[KIND_SWITCH], n[KIND_SWITCH2], n[KIND_PS2], n[KIND_WII]);
+    plat_log("liste : %d jeux PS5, %d jeux PS4, %d homebrews, %d payloads, %d jeux Switch, %d jeux Switch 2, %d jeux PS2, %d jeux Wii, %d jeux Xbox 360", n[KIND_PS5], n[KIND_PS4], n[KIND_HOMEBREW],
+             n[KIND_PAYLOAD], n[KIND_SWITCH], n[KIND_SWITCH2], n[KIND_PS2], n[KIND_WII], n[KIND_X360]);
   }
   /* theme : theme.json (complet), sinon le theme fourni du meme nom */
   {

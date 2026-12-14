@@ -27,7 +27,7 @@ App *menu_find_app(Menu *m, const char *id) {
 /* categorie choisie a la main, sinon le type trouve sur la console */
 static void apply_cat(Menu *m, App *a) {
   static const int KINDS[CAT_COUNT] = { 0, KIND_PS5, KIND_PS4, KIND_MEDIA, KIND_HOMEBREW, KIND_HOMEBREW,
-                                        KIND_SWITCH, KIND_SWITCH2, KIND_PS2, KIND_WII };
+                                        KIND_SWITCH, KIND_SWITCH2, KIND_PS2, KIND_WII, KIND_X360 };
   a->forced = CAT_AUTO;
   if (a->kind0 != KIND_SYSTEM && a->kind0 != KIND_PAYLOAD)
     for (int i = 0; i < m->ncats; i++) if (!strcmp(m->cats[i].id, a->id)) { a->forced = m->cats[i].cat; break; }
@@ -289,7 +289,7 @@ void menu_reset(Menu *m) {
 
 /* Tout ce que le launcher a trouve, pour editer le menu depuis le PC */
 int menu_export_catalog(Menu *m, const char *path) {
-  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2", "PS2", "WII" };
+  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2", "PS2", "WII", "XBOX360" };
   json_t *arr = json_array();
   for (int i = 0; i < m->napps; i++) {
     const App *a = &m->apps[i];
@@ -309,7 +309,7 @@ int menu_export_catalog(Menu *m, const char *path) {
 /* ------------------------------------------------------------------ */
 /* JSON                                                                */
 /* ------------------------------------------------------------------ */
-static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2", "ps2", "wii" };
+static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2", "ps2", "wii", "xbox360" };
 
 static uint32_t parse_color(const char *s) {
   if (s && s[0] == '#') return (uint32_t)strtoul(s + 1, NULL, 16) & 0xffffff;

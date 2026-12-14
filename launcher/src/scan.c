@@ -8,6 +8,7 @@
  *   /data/prosperoeden/roms/             jeux Switch (ouverts par ProsperoEden)
  *   /data/PCSX2/games/, disques USB      jeux PS2 (ouverts par PS5SX2)
  *   disque dur WBFS, fichiers .wbfs      jeux Wii (liste faite par wii.c, ouverts par Porpoise)
+ *   (PS5X360)/assets/roms, xbox360        jeux Xbox 360 (ouverts par PS5X360)
  *   /data/payloads/(nom).elf            payloads (et dossiers de Payload Manager, etaHEN)
  *
  * Launcher5 (c) 2026 cedsaill
@@ -981,6 +982,236 @@ static void scan_wii(Menu *m) {
   if (m->napps > n) scan_wii_titles(m);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jeux Xbox 360 : memes dossiers et memes formats que PS5X360          */
+/* ------------------------------------------------------------------ */
+#define X360_ID  "PPSA50011"
+#define X360_MAX 512
+enum { X_ISO, X_XEX, X_PKG };
+typedef struct { Iso f; int type; } XGame;
+
+static uint32_t be32(const unsigned char *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | (uint32_t)p[3]; }
+
+static int read_at(FILE *f, long long at, void *b, size_t n) { return fseeko(f, (off_t)at, SEEK_SET) || fread(b, 1, n, f) != n ? -1 : 0; }
+
+/* numero du jeu dans l'en-tete de son programme (default.xex), qui commence a « at » */
+static void xex_id(FILE *f, long long at, char out[16]) {
+  unsigned char h[24], e[8], x[16];
+  if (read_at(f, at, h, 24) || memcmp(h, "XEX2", 4)) return;
+  uint32_t n = be32(h + 0x14);
+  for (uint32_t i = 0; i < n && i < 64; i++) {
+    if (read_at(f, at + 24 + i * 8, e, 8)) return;
+    if (be32(e) != 0x00040006) continue;
+    uint32_t o = be32(e + 4);
+    if (o < (1u << 20) && !read_at(f, at + o, x, 16) && be32(x + 12)) snprintf(out, 16, "%08X", (unsigned)be32(x + 12));
+    return;
+  }
+}
+
+/* image de disque : 1 = jeu Xbox 360, 0 = autre chose */
+static int xiso_id(FILE *f, char out[16]) {
+  static const long long BASE[4] = { 0, 0x18300000LL, 0xFD90000LL, 0x2080000LL };   /* debut de la partie « jeu » selon le pressage */
+  unsigned char s[32];
+  for (int b = 0; b < 4; b++) {
+    if (read_at(f, BASE[b] + 32 * 2048, s, 32) || memcmp(s, "MICROSOFT*XBOX*MEDIA", 20)) continue;
+    uint32_t root = le32(s + 20), len = le32(s + 24);
+    unsigned char *t = len && len <= (1u << 20) ? malloc(len) : NULL;
+    if (!t) return 1;
+    if (read_at(f, BASE[b] + (long long)root * 2048, t, len)) { free(t); return 1; }   /* copie pas finie */
+    int found = 0, top = 1;
+    uint32_t todo[512] = { 0 };                  /* les noms du dossier sont ranges en arbre */
+    for (int seen = 0; top && seen < 4096 && !found; seen++) {
+      uint32_t at = todo[--top];
+      if (at + 14 > len) continue;
+      uint32_t l = t[at] | t[at + 1] << 8, r = t[at + 2] | t[at + 3] << 8, nl = t[at + 13];
+      if (l == 0xffff || at + 14 + nl > len) continue;
+      if (nl == 11 && !strncasecmp((char *)t + at + 14, "default.xex", 11)) {
+        found = 1;
+        xex_id(f, BASE[b] + (long long)le32(t + at + 4) * 2048, out);
+      }
+      if (l && top < 511) todo[top++] = l * 4;
+      if (r && top < 511) todo[top++] = r * 4;
+    }
+    free(t);
+    return found;                                /* sans default.xex : jeu de la premiere Xbox */
+  }
+  return 0;
+}
+
+/* texte UTF-16 d'un paquet -> UTF-8 */
+static void utf16_text(const unsigned char *p, int max, char *o, size_t n) {
+  size_t k = 0;
+  for (int i = 0; i < max && k + 4 < n; i++) {
+    unsigned c = (unsigned)p[i * 2] << 8 | p[i * 2 + 1];
+    if (!c) break;
+    if (c < 32 || (c >= 0xd800 && c < 0xe000)) continue;
+    if (c < 0x80) o[k++] = (char)c;
+    else if (c < 0x800) { o[k++] = (char)(0xc0 | c >> 6); o[k++] = (char)(0x80 | (c & 63)); }
+    else { o[k++] = (char)(0xe0 | c >> 12); o[k++] = (char)(0x80 | (c >> 6 & 63)); o[k++] = (char)(0x80 | (c & 63)); }
+  }
+  o[k] = 0;
+}
+
+/* paquet (jeu a la demande, Xbox Live Arcade) : 1 = jeu, 0 = sauvegarde, extension, autre fichier */
+static int xpkg_id(FILE *f, char out[16], char *name, size_t n) {
+  static const uint32_t GAME[] = { 0xD0000, 0x80000, 0x7000, 0x4000, 0x5000, 0x2000000, 0x60000, 0xC0000 };
+  unsigned char h[0x1712];
+  if (read_at(f, 0, h, sizeof h) || (memcmp(h, "LIVE", 4) && memcmp(h, "PIRS", 4) && memcmp(h, "CON ", 4))) return 0;
+  int ok = 0;
+  for (size_t i = 0; i < sizeof GAME / sizeof *GAME; i++) ok |= be32(h + 0x344) == GAME[i];
+  if (!ok) return 0;
+  utf16_text(h + 0x411, 0x40, name, n);
+  if (!name[0]) utf16_text(h + 0x1691, 0x40, name, n);
+  if (be32(h + 0x360)) snprintf(out, 16, "%08X", (unsigned)be32(h + 0x360));
+  return 1;
+}
+
+static void scan_x360_dir(const char *dir, int depth, int root, XGame *g, int *n) {
+  DIR *d = opendir(dir);
+  if (!d) return;
+  struct dirent *e;
+  struct stat st;
+  char p[PATH_LEN + 260], xex[PATH_LEN + 260] = "";
+  int xn = 0;
+  while ((e = readdir(d))) {                     /* jeu extrait : default.xex, ou le seul .xex du dossier */
+    size_t l = strlen(e->d_name);
+    if (l < 5 || strcasecmp(e->d_name + l - 4, ".xex")) continue;
+    int def = !strcasecmp(e->d_name, "default.xex");
+    if (def || !xn) snprintf(xex, sizeof xex, "%s/%s", dir, e->d_name);
+    xn = def ? 1 : xn + 1;
+    if (def) break;
+  }
+  if (xn == 1 && *n < X360_MAX && strlen(xex) < PATH_LEN && !strpbrk(xex, "\r\n\t") && !stat(xex, &st) && S_ISREG(st.st_mode)) {
+    XGame *o = &g[(*n)++];
+    snprintf(o->f.path, sizeof o->f.path, "%s", xex);
+    o->f.size = (long long)st.st_size; o->f.mtime = (long long)st.st_mtime; o->type = X_XEX;
+    if (!root) { closedir(d); return; }
+  }
+  rewinddir(d);
+  while ((e = readdir(d)) && *n < X360_MAX) {
+    if (e->d_name[0] == '.' || e->d_name[0] == '$') continue;
+    const char *x = strrchr(e->d_name, '.');
+    int iso = x && !strcasecmp(x, ".iso"), pkg = !x || !strcasecmp(x, ".god") || !strcasecmp(x, ".xbla");
+    snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+    if (strlen(p) >= PATH_LEN || strpbrk(p, "\r\n\t") || stat(p, &st)) continue;
+    if (S_ISDIR(st.st_mode)) {
+      if (depth && (!x || strcasecmp(x, ".data"))) scan_x360_dir(p, depth - 1, 0, g, n);
+      continue;
+    }
+    if ((!iso && !pkg) || st.st_size < 65536) continue;
+    XGame *o = &g[(*n)++];
+    snprintf(o->f.path, sizeof o->f.path, "%s", p);
+    o->f.size = (long long)st.st_size; o->f.mtime = (long long)st.st_mtime; o->type = iso ? X_ISO : X_PKG;
+  }
+  closedir(d);
+}
+
+/* dossier ou PS5X360 est installe (ShadowMount le note a cote de l'icone) */
+static int x360_dir(char *out, size_t n) {
+  char p[PATH_LEN], line[PATH_LEN] = "";
+  P(p, sizeof p, "/user/app/" X360_ID "/mount.lnk", NULL, NULL);
+  FILE *f = fopen(p, "r");
+  if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+  line[strcspn(line, "\r\n")] = 0;
+  P(out, n, "%s/assets", line, NULL);
+  if (line[0] == '/' && exists(out)) { P(out, n, "%s", line, NULL); return 1; }
+  P(out, n, "/data/homebrew/" X360_ID, NULL, NULL);
+  return exists(out);
+}
+
+/* nom du jeu dans la liste de PS5X360 : « [415608C3] », puis « title=... » */
+static void x360_name(char **db, const char *dir, const char *id, char *out, size_t n) {
+  char p[PATH_LEN + 32];
+  if (!*db) {
+    SerTab t;
+    snprintf(p, sizeof p, "%s/assets/gameinfo.txt", dir);
+    ser_load(&t, p);
+    *db = t.buf ? t.buf : calloc(1, 1);
+    if (!*db) return;
+  }
+  snprintf(p, sizeof p, "\n[%s]", id);
+  const char *s = strstr(*db, p), *e = s ? strstr(s + 2, "\n[") : NULL, *t = s ? strstr(s, "\ntitle=") : NULL;
+  if (!t || (e && t > e)) return;
+  t += 7;
+  snprintf(out, n, "%.*s", (int)strcspn(t, "\r\n"), t);
+}
+
+static void scan_x360(Menu *m) {
+  const char *emu = NULL;                        /* PS5X360 installe : c'est lui qui ouvre les jeux */
+  for (int i = 0; i < m->napps && !emu; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && (!strcmp(m->apps[i].id, X360_ID) || has_word(m->apps[i].title, "ps5x360"))) emu = m->apps[i].id;
+  char dir[PATH_LEN], p[PATH_LEN + 60], who[ID_LEN];
+  if (!emu || !x360_dir(dir, sizeof dir)) return;
+  snprintf(who, sizeof who, "%s", emu);
+  XGame *g = calloc(X360_MAX, sizeof *g);
+  if (!g) return;
+  int n = 0;
+  snprintf(p, sizeof p, "%s/assets/roms", dir);
+  scan_x360_dir(p, 6, 1, g, &n);
+  P(p, PATH_LEN, "/data/xbox360", NULL, NULL);
+  scan_x360_dir(p, 6, 1, g, &n);
+  static const char *const DRV[] = { "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3", "/mnt/usb4", "/mnt/usb5", "/mnt/usb6", "/mnt/usb7", "/mnt/ext0", "/mnt/ext1" };
+  for (size_t i = 0; i < sizeof DRV / sizeof *DRV; i++) {
+    P(p, PATH_LEN, "%s/xbox360", DRV[i], NULL);
+    scan_x360_dir(p, 6, 1, g, &n);
+  }
+  SerTab ours;
+  char list[PATH_LEN], *db = NULL;
+  snprintf(list, sizeof list, "%s/cache/x360.txt", plat_data_dir());
+  ser_load(&ours, list);
+  FILE *add = NULL;
+  for (int i = 0; i < n; i++) {
+    App a = {0};
+    char note[300] = "", id[16] = "", name[260] = "", file[300];
+    if (!ser_find(&ours, &g[i].f, note, sizeof note)) {   /* « 415608C3 Call of Duty Black Ops II », « - » : pas un jeu */
+      FILE *f = fopen(g[i].f.path, "rb");
+      int ok = 0;
+      if (f) {
+        if (g[i].type == X_ISO) ok = xiso_id(f, id);
+        else if (g[i].type == X_PKG) ok = xpkg_id(f, id, name, sizeof name);
+        else { ok = 1; xex_id(f, 0, id); }
+        fclose(f);
+      }
+      if (id[0] && !name[0]) x360_name(&db, dir, id, name, sizeof name);
+      for (char *c = name; *c; c++) if (*c == '\t') *c = ' ';
+      if (ok) snprintf(note, sizeof note, "%s %s", id[0] ? id : "00000000", name); else snprintf(note, sizeof note, "-");
+      if (f && (add || (add = fopen(list, "a")))) fprintf(add, "%s\t%lld\t%lld\t%s\n", g[i].f.path, g[i].f.size, g[i].f.mtime, note);
+    }
+    if (strlen(note) < 9 || note[8] != ' ') continue;
+    snprintf(a.serial, sizeof a.serial, "%.8s", note);
+    if (!strcmp(a.serial, "00000000")) a.serial[0] = 0;
+    snprintf(a.path, sizeof a.path, "%s", g[i].f.path);
+    char *sl = strrchr(a.path, '/');
+    if (g[i].type == X_XEX) {                    /* jeu extrait : le nom est celui du dossier */
+      char up[PATH_LEN];
+      snprintf(up, sizeof up, "%.*s", (int)(sl - a.path), a.path);
+      snprintf(file, sizeof file, "%s.xex", strrchr(up, '/') + 1);
+    } else snprintf(file, sizeof file, "%s%s", sl + 1, g[i].type == X_ISO ? "" : ".pkg");
+    snprintf(a.id, sizeof a.id, "x360:%08x", (unsigned)rom_hash(file));   /* le nom : le jeu peut changer de disque dur */
+    snprintf(a.cat, sizeof a.cat, "%s", who);
+    ps2_title(file, &a);                         /* nom tire du fichier, garde si la liste ne connait pas le jeu */
+    if (note[9]) {
+      char disc[12] = "";
+      const char *dk = strstr(a.title, " (Disc ");
+      if (dk) snprintf(disc, sizeof disc, "%s", dk);
+      snprintf(a.title, sizeof a.title - 12, "%s", note + 9);
+      strncat(a.title, disc, sizeof a.title - strlen(a.title) - 1);
+    }
+    for (int k = 0; k < 2 && !a.icon[0]; k++) {  /* image posee par le joueur a cote du jeu, comme dans PS5X360 */
+      if (g[i].type == X_XEX) snprintf(p, sizeof p, "%.*s/cover.%s", (int)(sl - a.path), a.path, k ? "png" : "jpg");
+      else if (g[i].type == X_ISO) snprintf(p, sizeof p, "%.*s.%s", (int)strlen(a.path) - 4, a.path, k ? "png" : "jpg");
+      else break;
+      if (strlen(p) < sizeof a.icon && exists(p)) snprintf(a.icon, sizeof a.icon, "%s", p);
+    }
+    a.kind = KIND_X360;
+    menu_add_app(m, &a);
+  }
+  if (add) fclose(add);
+  free(db);
+  free(ours.buf);
+  free(g);
+}
+
 void scan_all(Menu *m) {
   /* section Parametres du launcher (les titres sont mis a jour par l'interface) */
   add_system(m, "cfg:theme", "Thème");
@@ -995,6 +1226,7 @@ void scan_all(Menu *m) {
   scan_switch(m);
   scan_ps2(m);
   scan_wii(m);
+  scan_x360(m);
   scan_payloads(m);
   mark_doubles(m);
 }
