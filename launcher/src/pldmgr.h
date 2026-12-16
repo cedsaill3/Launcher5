@@ -21,9 +21,13 @@ typedef struct {
 
 void pm_look(PmInfo *p);
 
-/* ajoute la source, active « plusieurs sources » et installe Launcher5 a la place de old_slot
-   ("" : rien a remplacer). Long (telechargement). NULL si tout va bien, sinon le message. */
-const char *pm_link(const char *old_slot);
+/* ajoute la source, active « plusieurs sources », installe Launcher5 a la place de old_slot
+   ("" : rien a remplacer) et, si autostart, le met en fin de liste de demarrage. Long (telechargement). NULL si tout va bien, sinon le message. */
+const char *pm_link(const char *old_slot, int autostart);
 
 /* 1 : mis a jour, 0 : rien a faire, -1 : impossible pour l'instant */
 int pm_update(const char *slot);
+
+/* desinstallation : retire de Payload Manager les copies de Launcher5, leur ligne de demarrage
+   et sa source. Nombre de choses retirees, -1 si Payload Manager ne repond pas. */
+int pm_unlink(void);

@@ -45,6 +45,8 @@
 #include "i18n.h"
 #include "wii.h"
 #include "version.h"
+#include "racine.h"
+#include "pldmgr.h"
 #include "sauve.h"
 #include "relais.h"
 
@@ -57,6 +59,9 @@
 #define PID_PATH      DATA_DIR "/bootstrap.pid"
 #define NO_RETURN     DATA_DIR "/no_auto_return"
 #define SESSIONS_PATH DATA_DIR "/sessions.txt"
+#define TILE_MARK     DATA_DIR "/cache/tuile"   /* la tuile a ete posee par Launcher5 */
+#define PM_MARK       DATA_DIR "/cache/payload-manager"   /* question Payload Manager deja posee */
+#define AL_MARK       DATA_DIR "/cache/autoload_setup"    /* question du demarrage automatique deja posee */
 #define APPINFO_DB    "/system_data/priv/mms/appinfo.db"
 #define RELAY_ID      "LNCH00005"      /* tuile « Launcher5 » sur l'accueil de la PS5 */
 
@@ -149,6 +154,15 @@ static void logf(const char *fmt, ...) {
   fprintf(f, "\n");
   va_end(ap);
   fclose(f);
+}
+
+void plat_log(const char *fmt, ...) {          /* journal de pldmgr.c */
+  char m[512];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(m, sizeof m, fmt, ap);
+  va_end(ap);
+  logf("%s", m);
 }
 
 static void notify(const char *msg) {
@@ -291,7 +305,33 @@ static int app_registered(const char *id) {
   sqlite3_close(db);
   return found;
 }
-static int relay_registered(void) { return app_registered(RELAY_ID); }
+
+/* vraie inscription de la tuile (celle que l'accueil sait supprimer), pas celle que le systeme
+   ajoute pour /system_ex (« shellapp »). -1 : base illisible */
+static int relay_installed(void) {
+  if (copy_appinfo()) return -1;
+  sqlite3 *db;
+  if (sqlite3_open_v2(DB_COPY, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) { sqlite3_close(db); return -1; }
+  sqlite3_stmt *st;
+  int found = -1;
+  if (sqlite3_prepare_v2(db, "SELECT 1 FROM tbl_appinfo WHERE titleId = ? AND metaDataId LIKE 'prior:internal%' LIMIT 1", -1, &st, NULL) == SQLITE_OK) {
+    sqlite3_bind_text(st, 1, RELAY_ID, -1, SQLITE_STATIC);
+    found = sqlite3_step(st) == SQLITE_ROW;
+    sqlite3_finalize(st);
+  }
+  sqlite3_close(db);
+  return found;
+}
+
+/* marque posee seulement quand la vraie inscription est vue : si le systeme la nomme autrement
+   (autre firmware), Launcher5 ne se croit jamais supprime et ne retire rien de lui-meme */
+static void tile_mark_sync(void) {
+  struct stat st;
+  if (stat(TILE_MARK, &st) && relay_installed() == 1) {
+    FILE *mk = fopen(TILE_MARK, "w");
+    if (mk) fclose(mk);
+  }
+}
 
 /* Desinstallation : une appli installee par dossier (sans PKG) n'est pas retiree par le systeme
    (il repond OK sans rien faire) et l'accueil refuse de la supprimer. On efface donc ses lignes
@@ -385,10 +425,92 @@ static int refresh_icon(const char *path) {
   return 1;
 }
 
+/* Les versions d'avant la 2.5.15 copiaient l'appli dans /system_ex : le systeme l'a aussi
+   inscrite comme appli systeme (« normal:shellapp »). L'accueil ne sait pas supprimer cette
+   inscription-la : la tuile restait en fantome. Seule celle de Launcher5 est retiree, et
+   seulement si sa vraie inscription (comme les autres applis) existe. */
+static int forget_shell_copy(const char *id) {
+  sqlite3 *db;
+  int n = 0;
+  if (sqlite3_open_v2(APPINFO_DB, &db, SQLITE_OPEN_READWRITE, NULL) == SQLITE_OK) {
+    sqlite3_busy_timeout(db, 5000);
+    sqlite3_stmt *st;
+    int normal = 0;
+    if (sqlite3_prepare_v2(db, "SELECT 1 FROM tbl_appinfo WHERE titleId = ? AND metaDataId LIKE 'prior:internal%' LIMIT 1", -1, &st, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(st, 1, id, -1, SQLITE_TRANSIENT);
+      normal = sqlite3_step(st) == SQLITE_ROW;
+      sqlite3_finalize(st);
+    }
+    if (normal) n = sql_run(db, "DELETE FROM tbl_appinfo WHERE titleId = ? AND metaDataId LIKE '%shellapp%'", id, NULL);   /* normal: et prior: */
+  }
+  sqlite3_close(db);
+  return n;
+}
+
+/* La tuile a ete supprimee depuis l'accueil : Launcher5 ne la remet pas. Seulement au
+   demarrage automatique (un envoi a la main reinstalle, c'est un choix). */
+static int tile_removed_by_user(int chain) {
+  struct stat st;                                /* ShadowMount peut avoir deja recree les fichiers : seule l'inscription compte */
+  return chain && !stat(TILE_MARK, &st) && relay_installed() == 0;
+}
+
+static int xp_delete(const char *p);
+static int remount_system_ex_rw(void);
+static void al_find(const char *root, char *out, size_t n);
+static int in_boot_chain(void);
+static int copy_file(const char *src, const char *dst);
+/* fin de la desinstallation commencee depuis l'accueil : tout ce que Launcher5 a pose, sauf
+   les reglages et les fichiers de l'utilisateur (/data/launcher5) */
+static void finish_removal(void) {
+  logf("tuile supprimee depuis l'accueil : desinstallation de Launcher5");
+  logf("desinstallation : inscription retiree des bases (%d lignes)", forget_app(RELAY_ID));
+#ifdef L5_HAVE_GPU
+  struct statfs sf;
+  if (!statfs(GPU_MNT, &sf) && !strcmp(sf.f_fstypename, "nullfs")) logf("desinstallation : demontage (%d)", unmount(GPU_MNT, MNT_FORCE) ? errno : 0);
+  if (statfs(GPU_MNT, &sf) || strcmp(sf.f_fstypename, "nullfs")) {
+    remount_system_ex_rw();
+    xp_delete(GPU_MNT);
+    xp_delete(GPU_DIR);
+  }
+#endif
+  xp_delete("/user/app/" RELAY_ID);
+  xp_delete("/user/appmeta/" RELAY_ID);
+  struct stat st;
+  if (!stat("/data/OnionHEN/plugins/LNCH00005.elf", &st)) logf("desinstallation : plugin OnionHEN retire (%d)", remove("/data/OnionHEN/plugins/LNCH00005.elf"));
+  char dir[512], al[600], bak[620], tmp[620], l[512];
+  al_find("", dir, sizeof dir);
+  snprintf(al, sizeof al, "%s/autoload.txt", dir);
+  snprintf(bak, sizeof bak, "%s/autoload.txt.l5bak", dir);
+  snprintf(tmp, sizeof tmp, "%s/autoload.txt.l5tmp", dir);
+  if (in_boot_chain()) {
+    if (!stat(bak, &st) && !copy_file(bak, al)) remove(bak);   /* l'ancien fichier, tel quel */
+    else {
+      FILE *f = fopen(al, "r"), *o = f ? fopen(tmp, "w") : NULL;
+      while (f && o && fgets(l, sizeof l, f)) {
+        char *t = l;
+        while (*t == ' ' || *t == '\t') t++;
+        if (!strncmp(t, "launcher5.elf", 13) && (t[13] == 0 || t[13] == '\r' || t[13] == '\n' || t[13] == ' ')) continue;
+        fputs(l, o);
+      }
+      if (f) fclose(f);
+      if (!o || fclose(o) || rename(tmp, al)) remove(tmp);
+    }
+    snprintf(tmp, sizeof tmp, "%s/launcher5.elf", dir);
+    remove(tmp);
+    logf("desinstallation : autoload.txt remis");
+  }
+  int pm = pm_unlink();
+  logf("desinstallation : Payload Manager, %d element(s) retire(s)", pm);
+  remove(TILE_MARK);
+  remove(PM_MARK);                               /* a la reinstallation, les questions seront reposees */
+  remove(AL_MARK);
+  notify(pm > 0 ? "Launcher5 supprimé, et retiré de Payload Manager" : "Launcher5 supprimé");
+}
+
 static int install_relay_app(void) {
   struct stat st;
   int files = !stat("/user/app/" RELAY_ID "/sce_sys/param.json", &st) || !stat("/user/appmeta/" RELAY_ID "/param.json", &st);
-  int reg = relay_registered();
+  int reg = relay_installed();                  /* l'inscription systeme seule ne suffit pas : on refait la vraie */
   if (files && reg != 0) {           /* deja installee : l'icone suit la version */
     int changed = refresh_icon("/user/app/" RELAY_ID "/sce_sys/icon0.png");
     changed |= refresh_icon("/user/app/" RELAY_ID "/icon0.png");
@@ -396,6 +518,7 @@ static int install_relay_app(void) {
       sceAppInstUtilInitialize();
       logf("tuile reinscrite pour la nouvelle icone : %d", install_app(RELAY_ID, "/user/app/"));
     }
+    tile_mark_sync();                /* la tuile est a nous : sa suppression depuis l'accueil sera respectee */
     return 0;
   }
   logf("installation de la tuile Launcher5 (" RELAY_ID ")");
@@ -404,7 +527,9 @@ static int install_relay_app(void) {
   if (write_file("/user/app/" RELAY_ID "/sce_sys/param.json", fake_param, fake_param_end - fake_param, 0644)) return -1;
   if (write_file("/user/app/" RELAY_ID "/sce_sys/icon0.png", fake_icon, fake_icon_end - fake_icon, 0644)) return -1;
   sceAppInstUtilInitialize();
-  return install_app(RELAY_ID, "/user/app/");
+  int r = install_app(RELAY_ID, "/user/app/");
+  tile_mark_sync();
+  return r;
 }
 
 #ifdef L5_HAVE_GPU
@@ -548,14 +673,11 @@ static int install_gpu_app(void) {
   return 0;
 }
 
-/* GPU utilisable ? (pas d'echec deja constate avec cette version) */
+/* l'interface est toujours l'appli GPU : plus de dessin classique en secours */
 static int gpu_wanted(void) {
-  if (!gpu_installed || !stat(DATA_DIR "/no_gpu", &(struct stat){0})) return 0;
-  char v[32] = "";
-  FILE *f = fopen(GPU_FAILED, "r");
-  if (f) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
-  v[strcspn(v, "\r\n")] = 0;
-  return strcmp(v, L5_VERSION) != 0;
+  remove(GPU_FAILED);                            /* marques des anciennes versions */
+  remove(DATA_DIR "/no_gpu");
+  return gpu_installed;
 }
 
 /* droits complets pour l'interface GPU (hors du bac a sable, comme l'interface logicielle) */
@@ -575,7 +697,10 @@ static int ui_waiting(long from, pid_t pid) {
 }
 static long gpu_log_from;
 static int raise_app(pid_t pid) {
-  for (int i = 0; i < 100 && !ui_waiting(gpu_log_from, pid) && alive(pid); i++) usleep(100 * 1000);
+  /* jamais pendant le chargement des modules : console occupee (une autre appli se ferme),
+     il peut durer plus de 10 s ; des droits donnes trop tot le font echouer */
+  for (int i = 0; i < 600 && !ui_waiting(gpu_log_from, pid) && alive(pid); i++) usleep(100 * 1000);
+  if (!ui_waiting(gpu_log_from, pid)) return -2;
   int e = elfldr_raise_privileges(pid);
   if (!e) e = kernel_set_ucred_authid(pid, 0x4801000000000013L);
   return e;
@@ -1430,31 +1555,32 @@ static pid_t start_ui(void) {
   remove(REQUEST_PATH);
 #ifdef L5_HAVE_GPU
   struct stat gs;
-  if (gpu_pending && stat(GPU_OK, &gs)) {
-    FILE *f = fopen(GPU_FAILED, "w");
-    if (f) { fprintf(f, "%s\n", L5_VERSION); fclose(f); }
-    logf("interface GPU : pas d'image au dernier lancement, retour au dessin classique");
-    notify("Launcher5 : affichage GPU indisponible, mode classique");
-  }
+  if (gpu_pending && stat(GPU_OK, &gs)) logf("interface GPU : pas d'image au dernier lancement");
   gpu_pending = 0;
-  if (gpu_wanted()) {
-    remove(GPU_OK);
-    gpu_log_from = log_size();
-    /* remise en place si besoin : le dessin classique laisse sa propre copie au meme endroit */
-    if (!gpu_mountpoint() && !gpu_mount() && !launch_title(GPU_ID)) {
-      pid_t p = -1;
-      for (int i = 0; i < 80 && p <= 0; i++) { usleep(100 * 1000); p = gpu_pid(); }
-      if (p > 0) {
-        int e = raise_app(p);
-        gpu_pending = 1;
-        gpu_started = time(NULL);
-        logf("interface GPU lancee (pid %d, droits %d, %ld s apres le lancement)", p, e, (long)(time(NULL) - t_start));
-        return p;
-      }
-    }
-    logf("interface GPU : lancement impossible, dessin classique");
+  if (!gpu_wanted()) {
+    logf("interface GPU : appli absente");
+    notify("Launcher5 : l'affichage n'a pas pu démarrer, renvoie launcher5.elf");
+    return -1;
   }
-#endif
+  remove(GPU_OK);                                /* un seul lancement, comme une appli normale */
+  gpu_log_from = log_size();
+  if (gpu_mountpoint() || gpu_mount()) logf("interface GPU : branchement impossible");
+  else if (launch_title(GPU_ID)) logf("interface GPU : lancement refuse");
+  else {
+    pid_t p = -1;
+    for (int i = 0; i < 80 && p <= 0; i++) { usleep(100 * 1000); p = gpu_pid(); }
+    if (p > 0) {
+      int e = raise_app(p);
+      gpu_pending = 1;
+      gpu_started = time(NULL);
+      logf("interface GPU lancee (pid %d, droits %d, %ld s apres le lancement)", p, e, (long)(time(NULL) - t_start));
+      return p;
+    }
+    logf("interface GPU : pas de processus");
+  }
+  notify("Launcher5 : l'affichage n'a pas pu démarrer, rouvre la tuile");
+  return -1;
+#else
   char *argv[] = { (char *)UI_PATH, NULL };
   char *envp[] = { NULL };
   pid_t ui = -1;
@@ -1475,6 +1601,7 @@ static pid_t start_ui(void) {
   }
   logf("interface lancee (pid %d, %ld s apres le lancement)", ui, (long)(time(NULL) - t_start));
   return ui;
+#endif
 }
 
 
@@ -1814,6 +1941,8 @@ static int relay_newer(const char *base) {
   return 0;
 }
 
+static int boot_chain;                         /* lance par la chaine de demarrage */
+
 int main(int argc, char **argv) {
   mkdir(DATA_DIR, 0755);
   t_start = time(NULL);
@@ -1852,6 +1981,7 @@ int main(int argc, char **argv) {
       base = argv[2] + 7;
     } else if (!spawned && relay_newer(base)) return EXIT_SUCCESS;
     int chain = !spawned && *base && strcmp(base, "payload.elf");
+    boot_chain = chain;
     mkdir(DATA_DIR "/cache", 0755);
     if (chain) {
       FILE *cf = fopen(DATA_DIR "/cache/boot_chain", "w");
@@ -1860,6 +1990,12 @@ int main(int argc, char **argv) {
     logf("lance %s", chain ? "par la chaine de demarrage" : "a la main");
   }
   single_instance();
+  {                                              /* avant toute ouverture de l'interface */
+    int av, ap, r = racine_reserve(&av, &ap);
+    logf("compteur de la racine : %d -> %d (%d)", av, ap, r);
+  }
+  if (tile_removed_by_user(boot_chain)) { finish_removal(); goto fin; }
+  logf("ancienne inscription systeme retiree (%d lignes)", forget_shell_copy(RELAY_ID));
   if (install_relay_app()) { notify("Launcher5 : impossible d'installer l'application relais"); return EXIT_FAILURE; }
   install_wallpapers();
   wii_start(DATA_DIR "/cache/wii.txt", logf);     /* jeux Wii : disques WBFS et fichiers */
@@ -1911,6 +2047,14 @@ int main(int argc, char **argv) {
     while (ui > 0 && alive(ui)) {
       if (++tick % 30 == 0 && appinfo_sig() != catalog_sig) {   /* toutes les 3 s */
         logf("base des applications modifiee : liste des jeux mise a jour");
+        int fs = forget_shell_copy(RELAY_ID);    /* revenue apres une reinstallation : sinon tuile fantome */
+        if (fs) logf("ancienne inscription systeme retiree (%d lignes)", fs);
+        if (tile_removed_by_user(1)) {           /* Options > Supprimer sur la tuile, comme une appli normale */
+          if (alive(ui)) stop_ui(ui);
+          finish_removal();
+          goto fin;
+        }
+        tile_mark_sync();
         export_catalog();
       }
       if (!stat(REQUEST_PATH, &st) && !read_request(type, value, cwd, sizeof type)) {
@@ -1953,9 +2097,21 @@ int main(int argc, char **argv) {
             usleep(100 * 1000);
           }
           usleep(1500 * 1000);
+#ifdef L5_HAVE_GPU
+          /* comme Options › Supprimer : d'abord plus de branchement ni d'inscription « shellapp »
+             (celle que l'accueil ne sait pas retirer), puis le systeme retire la vraie */
+          if (gpu_mounted()) logf("desinstallation : demontage (%d)", unmount(GPU_MNT, MNT_FORCE) ? errno : 0);
+#endif
+          logf("desinstallation : ancienne inscription systeme retiree (%d lignes)", forget_shell_copy(RELAY_ID));
           sceAppInstUtilInitialize();
           logf("desinstallation : demande au systeme (%d)", sceAppInstUtilAppUnInstall(RELAY_ID));
-          sleep(2);
+          int gone = 0;                          /* tuile retiree par le systeme, comme une appli normale */
+          for (int i = 0; i < 20 && !gone; i++) { sleep(1); gone = relay_installed() == 0; }
+          logf("desinstallation : tuile retiree par le systeme : %s", gone ? "oui" : "non");
+          int pm = pm_unlink();                  /* ses copies, leur ligne de demarrage et sa source */
+          logf("desinstallation : Payload Manager, %d element(s) retire(s)", pm);
+          remove(PM_MARK);
+          remove(AL_MARK);
           xp_delete("/user/app/" RELAY_ID);
           xp_delete("/user/appmeta/" RELAY_ID);
 #ifdef L5_HAVE_GPU
@@ -1969,6 +2125,7 @@ int main(int argc, char **argv) {
           /* le systeme repond OK sans retirer une appli installee par dossier : on efface
              nous-memes son inscription, la tuile disparait au prochain redemarrage */
           logf("desinstallation : inscription retiree des bases (%d lignes)", forget_app(RELAY_ID));
+          remove(TILE_MARK);                     /* desinstallation voulue : rien a terminer plus tard */
           if (!strcmp(value, "tout")) {
             /* tout ce qui vient du launcher, mais jamais les fichiers de l'utilisateur
                rangés à part (sauvegardes, captures) */
@@ -1985,7 +2142,9 @@ int main(int argc, char **argv) {
             rmdir(DATA_DIR);                     /* seulement s'il ne reste rien */
             logf("desinstallation : dossier " DATA_DIR " vide (sauvegardes et captures gardees)");
           }
-          notify("Launcher5 désinstallé : redémarre la console pour retirer la tuile");
+          if (gone) notify(pm > 0 ? "Launcher5 désinstallé, et retiré de Payload Manager" : "Launcher5 désinstallé");
+          else notify(pm > 0 ? "Launcher5 désinstallé, et retiré de Payload Manager : redémarre la console pour retirer la tuile"
+                             : "Launcher5 désinstallé : redémarre la console pour retirer la tuile");
           goto fin;
         }
         if (!strcmp(type, "stop")) {
@@ -2041,14 +2200,8 @@ int main(int argc, char **argv) {
     {
       struct stat gk;
       if (gpu_pending && !launched && stat(GPU_OK, &gk) && time(NULL) - gpu_started < 60) {
-        /* l'interface GPU s'est arretee avant sa premiere image : dessin classique tout de suite */
-        FILE *f = fopen(GPU_FAILED, "w");
-        if (f) { fprintf(f, "%s\n", L5_VERSION); fclose(f); }
-        gpu_pending = 0;
-        logf("interface GPU arretee sans image : relance immediate en dessin classique");
-        notify("Launcher5 : affichage GPU indisponible, mode classique");
-        ui = start_ui();
-        continue;
+        gpu_pending = 0;                         /* note pour comprendre, sans relance ni secours */
+        logf("interface GPU arretee avant sa premiere image");
       }
     }
 #endif
@@ -2091,7 +2244,13 @@ int main(int argc, char **argv) {
 
     /* 3) en attente : la tuile « Launcher5 » de l'accueil rouvre le launcher */
     logf("en attente de la tuile Launcher5");
-    while (ui <= 0) {
+    for (int wt = 0; ui <= 0; wt++) {
+      if (wt % 10 == 9 && appinfo_sig() != catalog_sig) {   /* toutes les 3 s : tuile supprimee ? */
+        forget_shell_copy(RELAY_ID);
+        if (tile_removed_by_user(1)) { finish_removal(); goto fin; }
+        tile_mark_sync();
+        export_catalog();
+      }
       int app = sceSystemServiceGetAppIdOfRunningBigApp();
       if (app > 0) {
         char tid[32] = { 0 };

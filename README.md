@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.21 · [English below](#english)
+**par cedsaill** · v2.5.22 · [English below](#english)
 
 Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Xbox 360 et Switch,
 les homebrews et les payloads. Au premier lancement, il installe kstuff et ShadowMount et
@@ -91,10 +91,9 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 1. PS5 jailbreakée avec un chargeur ELF actif (port 9021).
 2. Télécharge `launcher5.elf` dans les [Releases](../../releases) et envoie-le au port 9021.
 3. Le launcher installe sa tuile **Launcher5** sur l'accueil et s'ouvre.
-4. Au premier lancement, il installe kstuff et ShadowMount et s'ajoute au démarrage de la
-   console (`autoload.txt`). Si ton `autoload.txt` contient déjà tes payloads, il te demande
-   avant de le remplacer ; l'ancien fichier est toujours sauvegardé.
-5. Ensuite, à chaque allumage, tout démarre seul.
+4. Au premier lancement, il installe kstuff et ShadowMount puis pose deux questions, « Non » choisi
+   d'avance : **Ajouter à Payload Manager ?** et **Ajouter launcher5.elf dans autoload.txt ?**
+   Rien n'est ajouté sans ton accord ; l'ancien `autoload.txt` est toujours sauvegardé.
 
 **Tu as déjà une version précédente**
 - Accepte la mise à jour proposée dans le launcher, ou envoie le nouveau `launcher5.elf` au port 9021.
@@ -102,9 +101,9 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 
 Pour revenir à ton ancien `autoload.txt` : **Paramètres › Démarrage de Launcher5 › Manuel**.
 
-**Désinstaller** : **Paramètres › Console et aide › Désinstaller Launcher5** remet ton `autoload.txt` d'origine et
-retire la tuile (en gardant tes réglages ou en effaçant tout). Redémarre ensuite la console :
-la tuile disparaît de l'accueil.
+**Désinstaller** : comme toute appli, **Options › Supprimer** sur la tuile Launcher5, ou
+**Paramètres › Console et aide › Désinstaller Launcher5** (en gardant tes réglages ou en effaçant tout).
+Tout est retiré, Payload Manager compris, et ton `autoload.txt` d'origine est remis. Pas besoin de redémarrer.
 
 **Payload Manager** : pour y retrouver Launcher5 avec son icône, ajoute cette source dans
 ses sources (Gérer les sources) :
@@ -258,8 +257,9 @@ follows the console language (French, English, Spanish, German, Italian, Portugu
 
 **Install:** download `launcher5.elf` from [Releases](../../releases) and send
 `launcher5.elf` to your ELF loader (port 9021). A *Launcher5* tile is added to the PS5 home screen.
-Your previous `autoload.txt` is kept and backed up
-(*Settings › Launcher5 startup › Manual* restores it). If something is missing,
+On first launch it asks two questions, *No* preselected: *Add to Payload Manager?* and
+*Add launcher5.elf to autoload.txt?* Nothing is added without your consent; your previous `autoload.txt`
+is backed up (*Settings › Launcher5 startup › Manual* restores it). If something is missing,
 *Settings › Console and help › Console status › ✕ Fix everything* sets it all up again.
 Coming from a previous version: accept the update offered in the launcher (or send the new
 `launcher5.elf`); your `autoload.txt` and settings are kept.
@@ -314,8 +314,8 @@ and full themes, installed with the controller.
 **USB backup:** *Settings › Console and help › Back up to USB* saves settings, favourites, folders, play time,
 themes and images; *Restore from USB* brings them back. After a console reset, reinstall your games before restoring.
 
-**Uninstall:** *Settings › Console and help › Uninstall Launcher5* restores your original `autoload.txt` and removes
-the tile; restart the console and the tile is gone from the home screen.
+**Uninstall:** like any app, *Options › Delete* on the Launcher5 tile, or *Settings › Console and help › Uninstall
+Launcher5*. Everything is removed, Payload Manager included, and your original `autoload.txt` is restored. No restart needed.
 
 **Payload Manager:** to get Launcher5 there with its icon, add this source in its sources list:
 `https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`

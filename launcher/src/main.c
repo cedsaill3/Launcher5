@@ -5655,8 +5655,6 @@ static void open_quick(void) {
   add_choice("Aide : payloads et démarrage", ACT_HELP_PAY);
   add_choice("Relancer le launcher", ACT_Q_RESTART);
   add_choice("Vider le cache des jaquettes", ACT_Q_CACHE);
-  add_choice("Quitter vers l'accueil PS5", ACT_Q_QUIT);
-  add_choice("Arrêter le launcher (renvoyer le .elf pour le rouvrir)", ACT_Q_STOP);
   S.mode = MODE_CONTEXT;
   sfx(SFX_OK);
 }
@@ -8296,7 +8294,8 @@ static struct {
   SDL_atomic_t busy;                             /* installation en cours */
   SDL_atomic_t done;                             /* 1 reussie, 2 ratee : a annoncer */
   const char *err;
-  int ask, sel;                                  /* fenetre a ouvrir ; bouton choisi */
+  int ask, sel;                                  /* fenetre a ouvrir (1 : deux choix, 2 : demarrage seul) ; ligne choisie */
+  int rows, yes[2], al;                          /* lignes affichees ; 1 = Oui par ligne ; demarrage demande */
   Uint32 t;
 } PM;
 
@@ -8343,43 +8342,90 @@ static void pm_boot(void) {
   if (t) SDL_DetachThread(t);
 }
 
+static int autostart_enable(char *msg, size_t mn);
+static int as_cached, sm_cached;                  /* definis plus bas */
 static int pm_link_thread(void *u) {
   (void)u;
   PmInfo p;
   pm_refresh();                                  /* etat du moment : la copie a pu changer */
   pm_get(&p);
-  PM.err = p.state == PM_ABSENT ? "Payload Manager ne répond pas" : p.state == PM_RELIE ? NULL : pm_link(p.slot);
+  PM.err = p.state == PM_ABSENT ? "Payload Manager ne répond pas" : p.state == PM_RELIE ? NULL : pm_link(p.slot, PM.al);
   pm_refresh();
   SDL_AtomicSet(&PM.busy, 0);
   SDL_AtomicSet(&PM.done, PM.err ? 2 : 1);
   return 0;
 }
 
-static void pm_open(void) { PM.ask = 0; PM.sel = 0; PM.t = SDL_GetTicks(); S.mode = MODE_PLDMGR; }
+/* Premiere ouverture : deux questions separees, « Non » choisi d'avance pour chacune.
+   1) Payload Manager (s'il est la)  2) demarrage avec la console. Rien sans un vrai choix. */
+static void pm_open_rows(int rows) {
+  PM.ask = 0; PM.rows = rows; PM.sel = 0; PM.yes[0] = PM.yes[1] = 0;
+  PM.t = SDL_GetTicks(); S.mode = MODE_PLDMGR;
+}
+static void pm_open(void) { pm_open_rows(2); }
+
+static void pm_mark(const char *name) {           /* reponse donnee : la question ne revient plus toute seule */
+  char mark[PATH_LEN];
+  up_path(mark, sizeof mark, name);
+  FILE *f = fopen(mark, "w");
+  if (f) fclose(f);
+}
 
 static void pm_input(int in) {
   if (SDL_AtomicGet(&PM.busy)) { if (in == IN_BACK) S.mode = MODE_BROWSE; return; }   /* ○ : la suite se fait derriere */
   if (SDL_GetTicks() - PM.t < 600) return;       /* appui destine a l'ecran precedent */
-  if (in == IN_LEFT || in == IN_RIGHT) { PM.sel = in == IN_RIGHT; return; }
+  int r = PM.rows == 2 ? PM.sel : 1;             /* question affichee : 0 Payload Manager, 1 demarrage */
+  if (in == IN_LEFT || in == IN_RIGHT) { PM.yes[r] = in == IN_LEFT; return; }
   if (in != IN_OK && in != IN_BACK) return;
-  char mark[PATH_LEN];                           /* reponse donnee : la question ne revient plus toute seule */
-  up_path(mark, sizeof mark, "cache/payload-manager");
-  FILE *f = fopen(mark, "w");
-  if (f) fclose(f);
-  if (in == IN_BACK || PM.sel) { S.mode = MODE_BROWSE; toast(tr("Plus tard : Paramètres › Mises à jour")); return; }
-  SDL_AtomicSet(&PM.busy, 1);
-  SDL_Thread *t = SDL_CreateThread(pm_link_thread, "payload manager", NULL);
-  if (t) SDL_DetachThread(t);
-  else { SDL_AtomicSet(&PM.busy, 0); S.mode = MODE_BROWSE; }
+  if (in == IN_OK && r == 0) { PM.sel = 1; PM.t = SDL_GetTicks(); sfx(SFX_OK); return; }   /* une question a la fois */
+  if (PM.rows == 2) pm_mark("cache/payload-manager");
+  pm_mark("cache/autoload_setup");
+  S.mode = MODE_BROWSE;
+  if (in == IN_BACK || (!PM.yes[0] && !PM.yes[1])) {
+    plat_log("installation : rien d'ajoute (Payload Manager non, demarrage non)");
+    toast(tr("Rien n'a été ajouté  ·  Paramètres pour changer d'avis"));
+    return;
+  }
+  PM.al = 0;                                     /* deux reponses independantes : Payload Manager, autoload.txt */
+  if (PM.yes[1]) {
+    char msg[200] = "";
+    plat_log("installation : autoload.txt oui");
+    if (autostart_enable(msg, sizeof msg)) sfx(SFX_ERROR);
+    plat_log("installation : %s", msg);
+    as_cached = -2; sm_cached = -1;
+    toast(msg);
+  }
+  if (PM.rows == 2 && PM.yes[0]) {
+    plat_log("installation : Payload Manager oui");
+    SDL_AtomicSet(&PM.busy, 1);
+    S.mode = MODE_PLDMGR;
+    SDL_Thread *t = SDL_CreateThread(pm_link_thread, "payload manager", NULL);
+    if (t) SDL_DetachThread(t);
+    else { SDL_AtomicSet(&PM.busy, 0); S.mode = MODE_BROWSE; }
+  }
+}
+
+static void draw_pm_row(int y, int px, int pw, int row, const char *title, const char *sub) {
+  int cx = px + pw / 2;
+  draw_text(S.f36, title, cx, y, 0xffffff, 1, pw - 100);
+  if (*sub) draw_text(S.f22, sub, cx, y + 58, 0x9aa4b5, 1, pw - 100);
+  static const char *const LAB[2] = { "Oui", "Non" };
+  int bw = 400, bh = 76, gap = 40, bx = cx - bw - gap / 2;
+  for (int i = 0; i < 2; i++) {
+    int x = bx + i * (bw + gap), pick = PM.yes[row] == !i;
+    fill_round(x, y + 140, bw, bh, bh / 2, pick ? S.th->accent : 0x1b2130, pick ? 255 : 220);
+    if (!pick) outline_round(x, y + 140, bw, bh, bh / 2, 2, 0xffffff, 50);
+    draw_text(S.f30, LAB[i], x + bw / 2, y + 158, pick ? 0x0a0a12 : 0xffffff, 1, bw - 40);
+  }
 }
 
 static void draw_pm(void) {
-  int pw = 1080, ph = 500, px = (W - pw) / 2, py = (H - ph) / 2, cx = px + pw / 2, busy = SDL_AtomicGet(&PM.busy);
+  int pw = 1180, ph = 480, px = (W - pw) / 2, py = (H - ph) / 2, cx = px + pw / 2, busy = SDL_AtomicGet(&PM.busy);
   glass_panel(px, py, pw, ph);
-  draw_text(S.f48, "Ajouter à Payload Manager ?", cx, py + 44, 0xffffff, 1, pw - 100);
-  draw_text(S.f26, "Launcher5 y aura son icône et ses mises à jour.", cx, py + 140, 0xffffff, 1, pw - 100);
+  draw_text(S.f48, "Installation de Launcher5", cx, py + 40, 0xffffff, 1, pw - 100);
   if (busy) {
     int bw = pw - 200, bx = px + 100, by = py + 300, kw = bw / 4;
+    draw_text(S.f26, "Ajout à Payload Manager…", cx, py + 150, 0xffffff, 1, pw - 100);
     draw_text(S.f26, "Téléchargement…", cx, py + 232, 0xffffff, 1, pw - 100);
     fill_round(bx, by, bw, 12, 6, 0xffffff, 40);
     float k = (1 - cosf(SDL_GetTicks() % 2400 / 2400.0f * 6.2832f)) / 2;
@@ -8387,17 +8433,14 @@ static void draw_pm(void) {
     draw_text(S.f22, "○ continue en arrière-plan", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
     return;
   }
-  draw_text(S.f22, "La source de Launcher5 y est ajoutée, et l'option « plusieurs sources » activée.", cx, py + 192, 0x9aa4b5, 1, pw - 80);
-  draw_text(S.f22, "Si une ancienne copie de Launcher5 y est rangée, la nouvelle prend sa place.", cx, py + 226, 0x9aa4b5, 1, pw - 80);
-  static const char *const LAB[2] = { "Oui", "Non" };
-  int bw = 400, bh = 76, gap = 40, bx = cx - bw - gap / 2, by = py + 312;
-  for (int i = 0; i < 2; i++) {
-    int x = bx + i * (bw + gap), on = PM.sel == i;
-    fill_round(x, by, bw, bh, bh / 2, on ? S.th->accent : 0x1b2130, on ? 255 : 220);
-    if (!on) outline_round(x, by, bw, bh, bh / 2, 2, 0xffffff, 50);
-    draw_text(S.f30, LAB[i], x + bw / 2, by + 18, on ? 0x0a0a12 : 0xffffff, 1, bw - 40);
-  }
-  draw_text(S.f22, "◀ ▶  Choisir      ✕  Valider      ○  Plus tard", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
+  int y = py + 140, step = PM.rows == 2 ? PM.sel : 1;
+  if (PM.rows == 2) draw_text(S.f22, step ? "2 / 2" : "1 / 2", px + pw - 60, py + 52, 0x9aa4b5, 2, 120);
+  if (step == 0)
+    draw_pm_row(y, px, pw, 0, "Ajouter à Payload Manager ?", "Oui : ajouté, avec son icône et ses mises à jour  ·  Non : rien n'est ajouté");
+  else
+    draw_pm_row(y, px, pw, 1, "Ajouter launcher5.elf dans autoload.txt ?", "");
+  draw_text(S.f22, step == 0 ? "◀ ▶  Oui / Non      ✕  Suivant      ○  Plus tard"
+                             : "◀ ▶  Oui / Non      ✕  Valider      ○  Plus tard", cx, py + ph - 62, 0x9aa4b5, 1, pw - 100);
 }
 
 static void pm_poll(void) {                      /* a chaque image */
@@ -8405,13 +8448,14 @@ static void pm_poll(void) {                      /* a chaque image */
   if (d) {
     SDL_AtomicSet(&PM.done, 0);
     if (S.mode == MODE_PLDMGR) S.mode = MODE_BROWSE;
-    toast(tr(d == 1 ? "Launcher5 est dans Payload Manager" : PM.err));
+    toast(tr(d != 1 ? PM.err : PM.al ? "Launcher5 a été ajouté à Payload Manager et démarrera avec la console" : "Launcher5 a été ajouté à Payload Manager"));
   }
   /* la mise a jour de Launcher5 passe avant */
   if (PM.ask && !up_ask && UP.state != UP_CHECKING && UP.state != UP_AVAILABLE && UP.state != UP_DOWNLOADING && UP.state != UP_READY &&
       S.boot_done && !S.saver_on && !S.launching && !boot_job && S.mode == MODE_BROWSE) {
-    pm_open();
-    plat_log("Payload Manager : question affichee");
+    int rows = PM.ask == 2 ? 1 : 2;
+    pm_open_rows(rows);
+    plat_log("installation : question affichee (%s)", rows == 2 ? "Payload Manager et demarrage" : "demarrage");
   }
 }
 
@@ -9050,19 +9094,14 @@ static void first_run_autoload(void) {
     mkdir(dir, 0755);
     plat_log("premier lancement : dossier ps5_autoloader cree");
   }
-  if (!al_has_payloads()) {                      /* lignes gardees, ancien fichier sauvegarde : inscription directe */
-    char msg[200];
-    if (autostart_enable(msg, sizeof msg)) sfx(SFX_ERROR);
-    plat_log("premier lancement : %s", msg);
-    as_cached = -2; sm_cached = -1;
-    toast(msg);
+  char pmd[PATH_LEN];                            /* Payload Manager installe (lu seulement, jamais ecrit) */
+  snprintf(pmd, sizeof pmd, "%s/data/pldmgr", plat_root());
+  if (al_has_payloads() || !stat(pmd, &st)) {    /* Payload Manager lance la console : c'est sa question qui decide */
+    plat_log("premier lancement : Payload Manager present, demarrage par sa liste");
     return;
   }
-  S.nchoices = 0; S.csel = 0; S.quick = 0;
-  snprintf(S.ctx_title, sizeof S.ctx_title, "%s", tr("Démarrage automatique ?"));
-  add_choice("Oui, remplacer (sauvegardé)", ACT_FIRST_YES);
-  add_choice("Non, garder ma chaîne", ACT_FIRST_NO);
-  S.mode = MODE_CONTEXT;
+  remove(mark);                                  /* posee a la reponse : la question revient sinon */
+  PM.ask = 2;                                    /* sans Payload Manager : on demande, jamais d'office */
 }
 
 static void open_start_menu(void) {
@@ -11483,6 +11522,8 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 150 && !elevated; i++) {
     elevated = geteuid() == 0 || !stat("/user/app", &est);   /* hors du bac a sable */
     if (!elevated) SDL_Delay(100);
+    /* tout au debut, le journal n'est pas toujours accessible : le signal est redit */
+    if (!elevated && i % 10 == 9) plat_log("attente des droits (pid %d)", (int)getpid());
   }
 #else
   int elevated = 1;

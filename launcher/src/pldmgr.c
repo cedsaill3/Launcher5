@@ -4,7 +4,6 @@
  * Launcher5 (c) 2026 cedsaill
  */
 #include "pldmgr.h"
-#include "platform.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <jansson.h>
@@ -18,6 +17,8 @@
 #include <unistd.h>
 
 #define MAX_REPLY (8u << 20)
+
+void plat_log(const char *fmt, ...);             /* journal : interface ou bootstrap */
 
 /* une demande, une reponse. Code HTTP (0 : pas de reponse) ; *js : objet JSON ou NULL */
 static int ask(const char *method, const char *path, const char *body, int secs, json_t **js) {
@@ -107,7 +108,41 @@ void pm_look(PmInfo *p) {
   json_decref(j);
 }
 
-const char *pm_link(const char *old_slot) {
+/* sa copie en fin de liste de demarrage (apres kstuff et les autres), si elle n'y est pas.
+   1 : ajoutee, 0 : deja dedans, -1 : impossible */
+static int pm_autostart(void) {
+  json_t *j = NULL, *it;
+  size_t i;
+  char slot[200] = "";
+  if (ask("GET", "/list_payloads", NULL, 15, &j) != 200) { json_decref(j); return -1; }
+  json_array_foreach(json_object_get(j, "items"), i, it)
+    if (!*slot && !strcmp(str(it, "kind"), "repo") && !strcmp(str(it, "id"), "launcher5"))
+      snprintf(slot, sizeof slot, "%s", str(it, "slot"));
+  json_decref(j);
+  if (!*slot || ask("GET", "/get_config", NULL, 15, &j) != 200) { json_decref(j); return -1; }
+  const char *cur = str(j, "AUTOLOAD_LIST");
+  size_t sl = strlen(slot);
+  int in = 0;
+  for (const char *p = cur; *p; ) {              /* entree exacte, separee par des virgules */
+    const char *e = strchr(p, ',');
+    size_t l = e ? (size_t)(e - p) : strlen(p);
+    if (l == sl && !strncmp(p, slot, sl)) in = 1;
+    p += l + (e != NULL);
+  }
+  char list[4096];
+  snprintf(list, sizeof list, "%s%s%s", cur, *cur ? "," : "", slot);
+  json_decref(j);
+  if (in) return 0;
+  json_t *b = json_pack("{s:s}", "AUTOLOAD_LIST", list);
+  char *body = b ? json_dumps(b, JSON_COMPACT) : NULL;
+  int code = body ? ask("POST", "/set_config", body, 15, NULL) : 0;
+  free(body);
+  json_decref(b);
+  plat_log("Payload Manager : %s ajoutee au demarrage (%d)", slot, code);
+  return code == 200 ? 1 : -1;
+}
+
+const char *pm_link(const char *old_slot, int autostart) {
   static const char REFUSE[] = "Payload Manager n'a pas accepté la demande";
   char src[400], slot[500], path[1200];
   json_t *j = NULL, *it;
@@ -137,6 +172,8 @@ const char *pm_link(const char *old_slot) {
   plat_log("Payload Manager : installation %s (%d %s%s)", ok ? "reussie" : "refusee", code, str(j, "version"), str(j, "message"));
   json_decref(j);
   if (!ok) return "Payload Manager n'a pas pu télécharger Launcher5";
+  /* 4) au demarrage de la console, comme annonce dans la question */
+  if (autostart && pm_autostart() < 0) return "Launcher5 est dans Payload Manager, mais pas dans son démarrage";
   return NULL;
 }
 
@@ -157,4 +194,44 @@ int pm_update(const char *slot) {
   plat_log("Payload Manager : mise a jour de sa copie %s (%d %s%s)", ok ? "faite" : "refusee", code, str(j, "version"), str(j, "message"));
   json_decref(j);
   return ok ? 1 : -1;
+}
+
+/* Desinstallation : Launcher5 retire tout ce qu'il a mis dans Payload Manager, par ses propres
+   demandes (celles de sa page) : ses copies (avec leur ligne de demarrage et leurs favoris), sa
+   source, puis l'option « plusieurs sources » s'il ne reste aucune autre source ajoutee.
+   Nombre de choses retirees, -1 si Payload Manager ne repond pas. */
+int pm_unlink(void) {
+  json_t *j = NULL, *it;
+  size_t i;
+  char s[500], path[600];
+  int n = 0, others = 0, idx = -1;
+  if (ask("GET", "/list_payloads", NULL, 15, &j) != 200) { json_decref(j); return -1; }
+  json_array_foreach(json_object_get(j, "items"), i, it) {
+    const char *slot = str(it, "slot"), *file = str(it, "filename");
+    size_t fl = strlen(file);
+    int ours = (!strcmp(str(it, "kind"), "repo") && !strcmp(str(it, "id"), "launcher5")) ||
+               (!strcmp(str(it, "kind"), "local") && fl > 12 && !strncasecmp(file, "launcher5", 9) && !strcasecmp(file + fl - 4, ".elf"));
+    if (!ours || !*slot) continue;
+    url_enc(slot, s, sizeof s);
+    snprintf(path, sizeof path, "/manage:delete?slot=%s", s);
+    int code = ask("POST", path, NULL, 30, NULL);
+    plat_log("Payload Manager : copie %s retiree (%d)", slot, code);
+    n += code == 200;
+  }
+  json_decref(j);
+  if (ask("GET", "/sources_list", NULL, 15, &j) == 200)
+    json_array_foreach(json_object_get(j, "sources"), i, it) {
+      if (!strcmp(str(it, "url"), PM_SOURCE)) { if (idx < 0) idx = (int)i; }
+      else if (json_is_true(json_object_get(it, "removable"))) others++;
+    }
+  json_decref(j);
+  if (idx > 0) {
+    snprintf(path, sizeof path, "/sources_remove?index=%d", idx);
+    int code = ask("POST", path, NULL, 30, NULL);
+    plat_log("Payload Manager : source retiree (%d)", code);
+    n += code == 200;
+    if (code == 200 && !others && ask("POST", "/set_config", "{\"MULTI_SOURCES_ENABLED\":false}", 15, NULL) == 200)
+      plat_log("Payload Manager : option « plusieurs sources » remise comme avant");
+  }
+  return n;
 }
