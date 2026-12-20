@@ -89,6 +89,7 @@ INCBIN(fm_ps2, "assets/fonds-menus/ps2.jpg")
 INCBIN(fm_wii, "assets/fonds-menus/wii.jpg")
 INCBIN(fm_wiiu, "assets/fonds-menus/wiiu.jpg")
 INCBIN(fm_3ds, "assets/fonds-menus/3ds.jpg")
+INCBIN(fm_ds, "assets/fonds-menus/ds.jpg")
 INCBIN(fm_hb, "assets/fonds-menus/homebrews.jpg")
 INCBIN(fm_param, "assets/fonds-menus/parametres.jpg")
 INCBIN(fm_x360, "assets/fonds-menus/xbox360.jpg")
@@ -120,6 +121,7 @@ INCBIN(ico_themes, "assets/icones/themes.png")
 INCBIN(ico_wii, "assets/icones/wii.png")
 INCBIN(ico_wiiu, "assets/icones/wiiu.png")
 INCBIN(ico_3ds, "assets/icones/3ds.png")
+INCBIN(ico_ds, "assets/icones/ds.png")
 INCBIN(ico_xbox360, "assets/icones/xbox360.png")
 /* musique d'ambiance fournie (libre de droits) */
 
@@ -253,6 +255,7 @@ static void install_wallpapers(void) {
       { "wii", ico_wii, ico_wii_end },
       { "wiiu", ico_wiiu, ico_wiiu_end },
       { "3ds", ico_3ds, ico_3ds_end },
+      { "ds", ico_ds, ico_ds_end },
       { "xbox360", ico_xbox360, ico_xbox360_end },
     };
     mkdir(DATA_DIR "/icones", 0755);
@@ -272,6 +275,7 @@ static void install_wallpapers(void) {
       { "wii", fm_wii, fm_wii_end },
       { "wiiu", fm_wiiu, fm_wiiu_end },
       { "3ds", fm_3ds, fm_3ds_end },
+      { "ds", fm_ds, fm_ds_end },
       { "homebrews", fm_hb, fm_hb_end },
       { "parametres", fm_param, fm_param_end },
       { "xbox360", fm_x360, fm_x360_end },

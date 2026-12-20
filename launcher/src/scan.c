@@ -826,6 +826,11 @@ static void ps2_title(const char *file, App *a) {
   if (!strchr(t, ' ')) for (char *c = t; *c; c++) if (*c == '.' || *c == '_') *c = ' ';
   while (o && strchr(" ._-", t[o - 1])) t[--o] = 0;
   char *b = t + strspn(t, " ._-");
+  {                                              /* numero de liste devant le nom : « 3DS0567 - Jeu » */
+    size_t k = strspn(b, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"), d = 0;
+    for (size_t i = 0; i < k; i++) d += isdigit((unsigned char)b[i]) != 0;
+    if (k >= 4 && k <= 10 && d >= 3 && !strncmp(b + k, " - ", 3) && b[k + 3]) b += k + 3;
+  }
   char the[300];
   char *art = strstr(b, ", The");                /* « Getaway, The » */
   if (art && (!art[5] || !strncmp(art + 5, " -", 2))) {

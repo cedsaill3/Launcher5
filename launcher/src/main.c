@@ -4278,7 +4278,8 @@ static void draw_cs_3ds(Entry *e, int sel) {
     SDL_Texture *art = box_art(e->app);
     if (!art) art = cs_cover(e);
     cs_img(art, tx + 30, ty + 40, 300, 350, 255);
-    draw_text(S.f48, cs_name(e), tx + 370, ty + 120, 0x24272b, 0, sw - 400);
+    { const char *nm = cs_name(e); TTF_Font *f = text_w(S.f48, nm) <= sw - 400 ? S.f48 : S.f36;   /* nom long : plus petit */
+      draw_text(f, nm, tx + 370, ty + (f == S.f48 ? 120 : 128), 0x24272b, 0, sw - 400); }
     draw_text(S.f26, tr(KIND_LABEL[e->app->kind]), tx + 372, ty + 200, acc, 0, 0);
     draw_text_a(S.f22, "✕  Jouer      △  Options", tx + 372, ty + 340, 0x6b7178, 0, 0, 255);
   } else cs_empty(tx + sw / 2, ty + th / 2 - 20, 0x6b7178, 1);
@@ -4312,6 +4313,71 @@ static void draw_cs_3ds(Entry *e, int sel) {
   SDL_RenderSetClipRect(S.r, NULL);
 }
 
+/* DS : menu de la console, deux ecrans l'un sur l'autre ; en haut le jeu choisi,
+   en bas une bande d'icones qui defile de cote sous un cadre fixe, et sa barre de defilement */
+static void draw_cs_ds(Entry *e, int sel) {
+  const uint32_t acc = 0x2a9fd8, frame = 0x2b2f35;
+  int ph = cs_photo(CS_NDS, 70);
+  if (!ph) {                                     /* sans image : fond gris clair a bandes fines */
+    cs_full(0xd9dde2);
+    for (int y = 0; y < H; y += 36) fill_round(0, y, W, 2, 1, 0xcdd2d8, 255);
+  }
+  const int sw = 1060, sh = 440, tx = (W - sw) / 2, ty = 34;
+  const int bw = 900, bh = 470, bx = (W - bw) / 2, by = ty + sh + 46;
+  /* ecran du haut */
+  fill_round(tx - 18, ty - 18, sw + 36, sh + 36, 24, frame, ph ? 230 : 255);
+  fill_round(tx, ty, sw, sh, 8, 0xf5f7f9, 255);
+  fill_round(tx, ty, sw, 52, 8, 0xe3e7ec, 255);
+  draw_text(S.f26, sec_name(S.sec), tx + 26, ty + 10, 0x4a5058, 0, 500);
+  cs_clock(S.f26, tx + sw - 92, ty + 10, 0x4a5058, 2);
+  cs_battery(tx + sw - 72, ty + 16, 0x4a5058);
+  if (S.nentries) {
+    SDL_Texture *art = box_art(e->app);
+    if (!art) art = cs_cover(e);
+    fill_round(tx + 36, ty + 82, 316, 316, 14, 0xffffff, 255);
+    outline_round(tx + 36, ty + 82, 316, 316, 14, 2, 0xd0d5db, 255);
+    cs_img_m(art, tx + 44, ty + 90, 300, 300, 255, 1);
+    { const char *nm = cs_name(e); TTF_Font *f = text_w(S.f48, nm) <= sw - 430 ? S.f48 : S.f36;
+      draw_text(f, nm, tx + 392, ty + (f == S.f48 ? 150 : 158), 0x24282d, 0, sw - 430); }
+    draw_text(S.f26, tr(KIND_LABEL[e->app->kind]), tx + 394, ty + 228, acc, 0, 0);
+    cs_hints(tx + 394, ty + 340, 0x6b7178, 0);
+  } else cs_empty(tx + sw / 2, ty + sh / 2 - 20, 0x6b7178, 1);
+  /* charniere */
+  fill_round(W / 2 - 300, ty + sh + 18, 600, 10, 5, frame, ph ? 200 : 120);
+  /* ecran du bas */
+  fill_round(bx - 18, by - 18, bw + 36, bh + 36, 24, frame, ph ? 230 : 255);
+  fill_round(bx, by, bw, bh, 8, 0xffffff, 255);
+  for (int y = by + 14; y < by + bh - 8; y += 24) fill_round(bx + 6, y, bw - 12, 2, 1, 0xeef1f4, 255);
+  if (S.nentries) {
+    const int ic = 132, gap = 36, cy = by + 200;
+    SDL_Rect clip = { bx + 4, by + 4, bw - 8, bh - 8 };
+    SDL_RenderSetClipRect(S.r, &clip);
+    for (int i = 0; i < S.nentries; i++) {
+      float rel = i - cs_pos;
+      int x = W / 2 - ic / 2 + (int)(rel * (ic + gap));
+      if (x > bx + bw || x + ic < bx) continue;
+      int a = fabsf(rel) < 0.5f ? 255 : 215;
+      fill_round(x - 4, cy - ic / 2 - 4, ic + 8, ic + 8, 16, 0xdfe3e8, 255);
+      cs_img(cs_cover(&S.entries[i]), x, cy - ic / 2, ic, ic, a);
+    }
+    SDL_RenderSetClipRect(S.r, NULL);
+    /* cadre fixe au centre, et le nom dessous */
+    float p = 0.5f + 0.5f * sinf(S.frame * 0.1f);
+    outline_round(W / 2 - ic / 2 - 16, cy - ic / 2 - 16, ic + 32, ic + 32, 22, 6, acc, (int)(170 + 85 * p));
+    draw_text(S.f30, cs_name(e), W / 2, cy + ic / 2 + 34, 0x2f343a, 1, bw - 80);
+    /* barre de defilement */
+    int tw = bw - 160, tx0 = bx + 80, ty0 = by + bh - 70;
+    fill_round(tx0, ty0, tw, 14, 7, 0xe3e7ec, 255);
+    int kw = S.nentries > 1 ? tw / S.nentries : tw;
+    if (kw < 40) kw = 40;
+    int kx = tx0 + (S.nentries > 1 ? (int)((tw - kw) * cs_pos / (S.nentries - 1)) : 0);
+    fill_round(kx, ty0, kw, 14, 7, acc, 255);
+    char pos[32];
+    snprintf(pos, sizeof pos, "%d / %d", sel + 1, S.nentries);
+    draw_text(S.f22, pos, bx + bw - 80, ty0 - 40, 0x8a9097, 2, 0);
+  }
+}
+
 static void draw_console(int cs, Entry *e) {
   int sel = *cur_sel();
   if (sel >= S.nentries) sel = S.nentries ? S.nentries - 1 : 0;
@@ -4320,7 +4386,8 @@ static void draw_console(int cs, Entry *e) {
   switch (cs) {
   case CS_PS5: draw_cs_ps5(e, sel); break;
   case CS_PS4: draw_cs_ps4(e, sel); break;
-  case CS_NX: case CS_NX2: case CS_NDS: draw_cs_switch(e, sel, cs); break;
+  case CS_NX: case CS_NX2: draw_cs_switch(e, sel, cs); break;
+  case CS_NDS: draw_cs_ds(e, sel); break;
   case CS_N3DS: draw_cs_3ds(e, sel); break;
   case CS_WII: draw_cs_wii(e, sel, cs); break;
   case CS_WIIU: draw_cs_wiiu(e, sel); break;

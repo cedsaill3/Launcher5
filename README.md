@@ -2,10 +2,10 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.23 · [English below](#english)
+**par cedsaill** · v2.5.24 · [English below](#english)
 
 Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Wii U, Xbox 360,
-Switch, 3DS et DS, les homebrews et les payloads. Chaque console a son propre menu, fait à l'image du sien.
+Switch, 3DS et DS, les homebrews et les payloads. Chaque console a sa section, avec son fond.
 Au premier lancement, il installe kstuff et ShadowMount et s'ajoute au démarrage de la console.
 
 **Launcher5 charge directement les disques durs WBFS de la Wii** : branche ton disque sur la PS5, tes jeux
@@ -28,6 +28,10 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 | Switch 1 | Switch 2 |
 |---|---|
 | ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
+
+| Jeux 3DS | Jeux DS |
+|---|---|
+| ![Jeux 3DS](docs/3ds.jpg) | ![Jeux DS](docs/ds.jpg) |
 
 | Grille | Carrousel | Éventail |
 |---|---|---|
@@ -221,8 +225,8 @@ et restent la propriété de leurs auteurs.
 ## English
 
 **Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4, PS2, Wii,
-Wii U, Xbox 360, Switch, 3DS and DS games, homebrew and payloads. Every console has its own menu, modelled on the
-real one. On first launch it installs kstuff and ShadowMount and adds itself to the console startup.
+Wii U, Xbox 360, Switch, 3DS and DS games, homebrew and payloads. Every console has its own section
+with its own background. On first launch it installs kstuff and ShadowMount and adds itself to the console startup.
 
 **Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
 with no conversion and no copy.
