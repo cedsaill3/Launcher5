@@ -44,7 +44,7 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 ## Fonctions
 - **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, jeux prêts à l'ouverture
 - **Toujours la dernière version de kstuff-ng** : vérifiée une fois par jour, en place à l'allumage suivant
-- **Le menu de chaque console** : PS5, PS4, PS2, Wii, Wii U, Xbox 360, Switch, 3DS et DS ont chacun leur menu et leur fond ;
+- **Une section par console** : PS5, PS4, PS2, Wii, Wii U, Xbox 360, Switch, 3DS et DS, chacune avec son fond ;
   le pavé tactile passe aussi en Cover Flow, Grille, Carrousel ou Éventail
 - **Vrais boîtiers et vraies jaquettes** pour toutes les consoles, téléchargées toutes seules depuis la
   [base Launcher5](https://github.com/cedsaill3/Launcher5-covers), [GameTDB](https://www.gametdb.com),
@@ -227,7 +227,7 @@ real one. On first launch it installs kstuff and ShadowMount and adds itself to 
 **Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
 with no conversion and no copy.
 
-Real cases and covers for every console, console menus plus Cover Flow, grid, carousel and fan views, your own
+Real cases and covers for every console, one section per console with Cover Flow, grid, carousel and fan views, your own
 backgrounds and music, folders and categories, full-screen settings, GPU rendering in 4K at 60 fps. The interface
 follows the console language (French, English, Spanish, German, Italian, Portuguese).
 
