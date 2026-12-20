@@ -28,6 +28,9 @@ enum {
   KIND_PS2,         /* jeu PS2 (dossiers de jeux de PS5SX2) */
   KIND_WII,         /* jeu Wii (disque dur WBFS, fichiers .wbfs) */
   KIND_X360,        /* jeu Xbox 360 (dossiers de jeux de PS5X360) */
+  KIND_WIIU,        /* jeu Wii U (dossiers de jeux de PS5-ECAM) */
+  KIND_N3DS,        /* jeu 3DS (PS5-ECAM) */
+  KIND_NDS,         /* jeu DS (PS5-ECAM) */
   KIND_COUNT
 };
 
@@ -42,9 +45,10 @@ enum { VIEW_FLOW, VIEW_GRID, VIEW_CLASSIC, VIEW_FAN, VIEW_COUNT };
 #define APPF_INSTALLED 4   /* installe comme application : se lance par son identifiant */
 
 /* Categorie choisie a la main (△ › Changer de catégorie), a la place du classement automatique */
-enum { CAT_AUTO, CAT_PS5, CAT_PS4, CAT_MEDIA, CAT_HOMEBREW, CAT_EMU, CAT_SWITCH, CAT_SWITCH2, CAT_PS2, CAT_WII, CAT_X360, CAT_COUNT };
+enum { CAT_AUTO, CAT_PS5, CAT_PS4, CAT_MEDIA, CAT_HOMEBREW, CAT_EMU, CAT_SWITCH, CAT_SWITCH2, CAT_PS2, CAT_WII, CAT_X360, CAT_WIIU, CAT_N3DS, CAT_NDS, CAT_COUNT };
 /* puis les categories creees par l'utilisateur : CAT_COUNT + 0..UCAT_MAX-1 */
 #define UCAT_MAX 8
+#define CS_SLOTS 11                /* menus de consoles (PS5 ... DS) */
 #define CAT_MAX (CAT_COUNT + UCAT_MAX)
 
 typedef struct App {
@@ -94,13 +98,11 @@ typedef struct Stat {
 typedef struct Menu {
   App *apps; int napps, capapps;      /* tout ce qui a ete trouve sur la console */
   Node root;                          /* l'accueil (dossier racine) */
-  char (*hidden)[ID_LEN]; int nhidden;
   struct { char id[ID_LEN]; char name[NAME_LEN]; } *names; int nnames;
   struct { char id[ID_LEN]; int cat; } *cats; int ncats;   /* categories choisies a la main */
   char ucats[UCAT_MAX][NAME_LEN];     /* categories creees par l'utilisateur (nom vide : place libre) */
   Stat *stats; int nstats;
   char theme[32];                     /* theme choisi */
-  int show_folders;                   /* section « Mes dossiers » visible */
   int view;                           /* VIEW_* : presentation des jeux */
   char (*favs)[ID_LEN]; int nfavs;    /* favoris */
   int saver;                          /* economiseur d'ecran apres N minutes (0 = jamais) */
@@ -108,10 +110,9 @@ typedef struct Menu {
   int boot_snd;                       /* son de demarrage (0..BOOT_SOUNDS-1, le dernier = aucun) */
   int hide_ip;                        /* ne pas afficher l'adresse IP a l'ecran */
   int scroll_style;                   /* defilement des jaquettes : 0 normal, 1 doux, 2 rapide, 3 elastique */
+  signed char cs_view[CS_SLOTS];             /* par console : 0 son menu, sinon VIEW_* + 1 (pave tactile) */
   int flow_loop;                      /* Cover Flow infini : le dernier jeu est suivi du premier */
-  int boxes;                          /* jaquettes boites verticales (sinon icones carrees) */
   int covers_online;                  /* jaquettes officielles telechargees (base Launcher5) */
-  int auto_update;                    /* verifier les mises a jour une fois par jour */
 } Menu;
 
 /* Applications */
@@ -126,8 +127,6 @@ void  node_free(Node *n);
 Node *menu_new_folder(Menu *m, Node *parent, int index, const char *name, uint32_t color);
 
 /* Personnalisation */
-int  menu_is_hidden(Menu *m, const char *id);
-void menu_set_hidden(Menu *m, const char *id, int hidden);
 void menu_rename_app(Menu *m, const char *id, const char *name);
 int  menu_is_fav(Menu *m, const char *id);
 void menu_set_fav(Menu *m, const char *id, int fav);
@@ -145,5 +144,5 @@ int  menu_load(Menu *m, const char *path);
 int  menu_save(Menu *m, const char *path);
 void menu_merge_new_apps(Menu *m);    /* ajoute a l'accueil les applications pas encore rangees */
 void menu_prune_missing(Menu *m);     /* retire les references vers des applications desinstallees */
-void menu_reset(Menu *m);             /* oublie dossiers, noms, masques et stats (garde les applications) */
+void menu_reset(Menu *m);             /* oublie noms, categories et stats (garde les applications) */
 int  menu_export_catalog(Menu *m, const char *path);  /* liste complete pour le PC (catalog.json) */

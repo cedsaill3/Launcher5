@@ -28,6 +28,7 @@ int plat_send_elf(const char *path);
 int plat_restart_ui(void);               /* relance l'interface (0 : demande envoyee) */
 int plat_uninstall(int all);              /* desinstallation par le bootstrap (0 : demande envoyee) */
 int plat_stop_launcher(void);             /* arret complet : interface et bootstrap (0 : demande envoyee) */
+int plat_power(int what);                 /* 0 eteindre, 1 mode repos, 2 redemarrer (0 : demande envoyee) */
 int plat_close_ui(void);                 /* fermeture par le systeme, rouverte par la tuile (0 : demande envoyee) */
 int plat_procs(char *out, size_t n);      /* noms des processus, un par ligne */
 void plat_sysinfo(char *ip, size_t iplen, long long *free_mb, int *temp_c);               /* code de langue du systeme PS5 (2 = francais, 1 = anglais…) */
@@ -42,6 +43,7 @@ void scan_all(Menu *m);
 void scan_wii_titles(Menu *m);                   /* noms officiels des jeux Wii (cache/wii-noms-fr.txt) */
 void wii_titles_path(char *out, size_t n);
 const char *wii_emulator(Menu *m);               /* application qui ouvre les jeux Wii, NULL si absente */
+const char *ecam_emulator(Menu *m);              /* PS5-ECAM (Wii U, 3DS, DS), NULL si absent */
 int scan_folder_title(const char *dir, char *title, size_t n);
 int payload_excluded(const char *name);
 int payload_hidden(const char *name);     /* outils de developpement… : masques */   /* byepervisor, HyperHEN… : jamais affiches ni lances */

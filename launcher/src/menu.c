@@ -27,7 +27,7 @@ App *menu_find_app(Menu *m, const char *id) {
 /* categorie choisie a la main, sinon le type trouve sur la console */
 static void apply_cat(Menu *m, App *a) {
   static const int KINDS[CAT_COUNT] = { 0, KIND_PS5, KIND_PS4, KIND_MEDIA, KIND_HOMEBREW, KIND_HOMEBREW,
-                                        KIND_SWITCH, KIND_SWITCH2, KIND_PS2, KIND_WII, KIND_X360 };
+                                        KIND_SWITCH, KIND_SWITCH2, KIND_PS2, KIND_WII, KIND_X360, KIND_WIIU, KIND_N3DS, KIND_NDS };
   a->forced = CAT_AUTO;
   if (a->kind0 != KIND_SYSTEM && a->kind0 != KIND_PAYLOAD)
     for (int i = 0; i < m->ncats; i++) if (!strcmp(m->cats[i].id, a->id)) { a->forced = m->cats[i].cat; break; }
@@ -96,27 +96,6 @@ Node *menu_new_folder(Menu *m, Node *parent, int index, const char *name, uint32
 /* ------------------------------------------------------------------ */
 /* Personnalisation                                                    */
 /* ------------------------------------------------------------------ */
-int menu_is_hidden(Menu *m, const char *id) {
-  for (int i = 0; i < m->nhidden; i++)
-    if (!strcmp(m->hidden[i], id)) return 1;
-  return 0;
-}
-
-void menu_set_hidden(Menu *m, const char *id, int hidden) {
-  for (int i = 0; i < m->nhidden; i++) {
-    if (!strcmp(m->hidden[i], id)) {
-      if (!hidden) {
-        memmove(&m->hidden[i], &m->hidden[i + 1], ID_LEN * (m->nhidden - i - 1));
-        m->nhidden--;
-      }
-      return;
-    }
-  }
-  if (hidden) {
-    m->hidden = realloc(m->hidden, ID_LEN * (m->nhidden + 1));
-    copy(m->hidden[m->nhidden++], id, ID_LEN);
-  }
-}
 
 int menu_is_fav(Menu *m, const char *id) {
   for (int i = 0; i < m->nfavs; i++)
@@ -274,22 +253,20 @@ void menu_prune_missing(Menu *m) { prune(m, &m->root); }
 
 void menu_reset(Menu *m) {
   node_free(&m->root);
-  free(m->hidden); m->hidden = NULL; m->nhidden = 0;
   free(m->names); m->names = NULL; m->nnames = 0;
   free(m->stats); m->stats = NULL; m->nstats = 0;
   free(m->favs); m->favs = NULL; m->nfavs = 0;
   free(m->cats); m->cats = NULL; m->ncats = 0;
   memset(m->ucats, 0, sizeof m->ucats);
   m->saver = 5;
-  m->sfx_pack = 0; m->boot_snd = 0; m->hide_ip = 0; m->scroll_style = 0; m->flow_loop = 1; m->boxes = 1; m->covers_online = 1; m->auto_update = 1;
-  m->show_folders = 0;
+  m->sfx_pack = 0; m->boot_snd = 0; m->hide_ip = 0; m->scroll_style = 0; m->flow_loop = 1; memset(m->cs_view, 0, sizeof m->cs_view); m->covers_online = 1;
   m->view = VIEW_FLOW;
   m->theme[0] = 0;
 }
 
 /* Tout ce que le launcher a trouve, pour editer le menu depuis le PC */
 int menu_export_catalog(Menu *m, const char *path) {
-  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2", "PS2", "WII", "XBOX360" };
+  static const char *KINDS[KIND_COUNT] = { "PS5", "PS4", "HOMEBREW", "PAYLOAD", "MEDIA", "SYSTEM", "SWITCH", "SWITCH2", "PS2", "WII", "XBOX360", "WIIU", "3DS", "DS" };
   json_t *arr = json_array();
   for (int i = 0; i < m->napps; i++) {
     const App *a = &m->apps[i];
@@ -309,7 +286,7 @@ int menu_export_catalog(Menu *m, const char *path) {
 /* ------------------------------------------------------------------ */
 /* JSON                                                                */
 /* ------------------------------------------------------------------ */
-static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2", "ps2", "wii", "xbox360" };
+static const char *const CAT_KEYS[CAT_COUNT] = { "auto", "ps5", "ps4", "media", "homebrew", "emu", "switch", "switch2", "ps2", "wii", "xbox360", "wiiu", "3ds", "ds" };
 
 static uint32_t parse_color(const char *s) {
   if (s && s[0] == '#') return (uint32_t)strtoul(s + 1, NULL, 16) & 0xffffff;
@@ -342,8 +319,6 @@ int menu_load(Menu *m, const char *path) {
   load_nodes(&m->root, json_object_get(j, "root"));
 
   size_t i; json_t *v; const char *k;
-  json_array_foreach(json_object_get(j, "hidden"), i, v)
-    if (json_is_string(v)) menu_set_hidden(m, json_string_value(v), 1);
   json_object_foreach(json_object_get(j, "names"), k, v)
     if (json_is_string(v)) menu_rename_app(m, k, json_string_value(v));
   json_object_foreach(json_object_get(j, "stats"), k, v) {
@@ -377,13 +352,11 @@ int menu_load(Menu *m, const char *path) {
   m->hide_ip = json_is_true(json_object_get(j, "hide_ip"));
   { json_t *v = json_object_get(j, "scroll_style"); if (json_is_integer(v)) m->scroll_style = (int)json_integer_value(v) & 3; }
   { json_t *v = json_object_get(j, "flow_loop"); if (json_is_boolean(v)) m->flow_loop = json_is_true(v); }
-  json_t *bx = json_object_get(j, "boxes");
-  m->boxes = bx ? json_is_true(bx) : 1;
+  memset(m->cs_view, 0, sizeof m->cs_view);
+  { size_t ci; json_t *cv; json_array_foreach(json_object_get(j, "console_views"), ci, cv)
+      if (ci < CS_SLOTS && json_is_integer(cv)) { int x = (int)json_integer_value(cv); m->cs_view[ci] = (signed char)(x >= 0 && x <= VIEW_COUNT ? x : 0); } }
   json_t *co = json_object_get(j, "covers_online");
   m->covers_online = co ? json_is_true(co) : 1;
-  json_t *au = json_object_get(j, "auto_update");
-  m->auto_update = au ? json_is_true(au) : 1;
-  m->show_folders = json_is_true(json_object_get(j, "folders"));
   const char *vw = json_string_value(json_object_get(j, "view"));
   m->view = !vw ? VIEW_FLOW : !strcmp(vw, "grid") ? VIEW_GRID : !strcmp(vw, "classic") ? VIEW_CLASSIC : !strcmp(vw, "fan") ? VIEW_FAN : VIEW_FLOW;
   const char *th = json_string_value(json_object_get(j, "theme"));
@@ -412,14 +385,9 @@ int menu_save(Menu *m, const char *path) {
   json_t *j = json_object();
   json_object_set_new(j, "version", json_integer(1));
   json_object_set_new(j, "theme", json_string(m->theme));
-  json_object_set_new(j, "folders", json_boolean(m->show_folders));
   static const char *VIEWS[VIEW_COUNT] = { "flow", "grid", "classic", "fan" };
   json_object_set_new(j, "view", json_string(VIEWS[m->view >= 0 && m->view < VIEW_COUNT ? m->view : 0]));
   json_object_set_new(j, "root", save_nodes(&m->root));
-
-  json_t *hidden = json_array();
-  for (int i = 0; i < m->nhidden; i++) json_array_append_new(hidden, json_string(m->hidden[i]));
-  json_object_set_new(j, "hidden", hidden);
 
   json_t *names = json_object();
   for (int i = 0; i < m->nnames; i++) json_object_set_new(names, m->names[i].id, json_string(m->names[i].name));
@@ -454,9 +422,8 @@ int menu_save(Menu *m, const char *path) {
   json_object_set_new(j, "hide_ip", json_boolean(m->hide_ip));
   json_object_set_new(j, "scroll_style", json_integer(m->scroll_style));
   json_object_set_new(j, "flow_loop", json_boolean(m->flow_loop));
-  json_object_set_new(j, "boxes", json_boolean(m->boxes));
+  { json_t *cv = json_array(); for (int ci = 0; ci < CS_SLOTS; ci++) json_array_append_new(cv, json_integer(m->cs_view[ci])); json_object_set_new(j, "console_views", cv); }
   json_object_set_new(j, "covers_online", json_boolean(m->covers_online));
-  json_object_set_new(j, "auto_update", json_boolean(m->auto_update));
 
   /* ecriture sure : fichier temporaire puis renommage */
   char tmp[PATH_LEN + 8];

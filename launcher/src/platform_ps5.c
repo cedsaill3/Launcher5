@@ -215,6 +215,17 @@ int plat_launch(Menu *m, App *a, char *msg, size_t n) {
     plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
     return 0;
   }
+  case KIND_WIIU: case KIND_N3DS: case KIND_NDS: {
+    /* PS5-ECAM ouvre le jeu donne par « --rom » et se ferme a la fin (« --exit-after-game ») */
+    char who[ID_LEN * 2 + 16];
+    const char *emu = ecam_emulator(m);
+    if (!emu) { snprintf(msg, n, "%s", tr("Installe PS5-ECAM pour lancer ces jeux")); return -1; }
+    snprintf(who, sizeof who, "%s %s", emu, a->id);
+    if (write_request("ecam", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    snprintf(msg, n, tr("Lancement de « %s »…"), name);
+    plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
+    return 0;
+  }
   case KIND_SWITCH: case KIND_SWITCH2: case KIND_PS2: case KIND_X360: {
     /* le bootstrap ouvre l'emulateur en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
     char who[ID_LEN * 2 + 16];
@@ -545,6 +556,7 @@ int plat_restart_ui(void) { return write_request("restart", "launcher", NULL); }
 
 /* l'interface est fermee proprement par le systeme ; la tuile Launcher5 la rouvre */
 int plat_close_ui(void) { return write_request("close", "background", NULL); }
+int plat_power(int what) { return write_request("power", what == 1 ? "repos" : what == 2 ? "redemarrer" : "eteindre", NULL); }
 int plat_stop_launcher(void) { return write_request("stop", "launcher", NULL); }
 int plat_uninstall(int all) { return write_request("uninstall", all ? "tout" : "garder", NULL); }
 

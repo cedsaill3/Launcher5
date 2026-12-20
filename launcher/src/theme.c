@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <jansson.h>
 
 #include "theme.h"
@@ -62,7 +63,7 @@ int theme_builtin_count(void) { return NBUILTIN; }
 const Theme *theme_builtin(int i) { return &BUILTIN[i < 0 || i >= NBUILTIN ? 0 : i]; }
 
 /* --- valeurs en clair dans le fichier --------------------------------- */
-static const char *BG_KEYS[] = { "illustration", "degrade", "image" };
+static const char *BG_KEYS[] = { "illustration", "degrade", "image", "console" };
 static const char *PART_KEYS[] = { "aucune", "peu", "beaucoup" };
 static const char *PSTYLE_KEYS[] = { "points", "etincelles", "flocons" };
 static const char *CORNER_KEYS[] = { "droits", "arrondis", "tres_arrondis" };
@@ -133,6 +134,9 @@ int theme_load(const char *path, Theme *t) {
   d.layout = key_index(json_object_get(j, "interface"), LAYOUT_KEYS, LAYOUT_COUNT, LAYOUT_L5);
   d.fx_speed = num_of(json_object_get(j, "vitesse_effet"), 50, 10, 100);
   d.bg_anim = json_is_true(json_object_get(j, "fond_anime"));
+  d.menu_tr = num_of(json_object_get(j, "transparence_menus"), 0, 0, 80);
+  d.icons[0] = 0;
+  str_of(json_object_get(j, "icones"), d.icons, sizeof d.icons);
   json_decref(j);
   *t = d;
   return 0;
@@ -167,6 +171,8 @@ int theme_save(const char *path, const Theme *t) {
   json_object_set_new(j, "interface", json_string(LAYOUT_KEYS[t->layout >= 0 && t->layout < LAYOUT_COUNT ? t->layout : 0]));
   json_object_set_new(j, "vitesse_effet", json_integer(t->fx_speed ? t->fx_speed : 50));
   json_object_set_new(j, "fond_anime", json_boolean(t->bg_anim));
+  if (t->icons[0]) json_object_set_new(j, "icones", json_string(t->icons));
+  if (t->menu_tr) json_object_set_new(j, "transparence_menus", json_integer(t->menu_tr));
   json_object_set_new(j, "boitier", json_string(CASE_KEYS[t->case_style >= 0 && t->case_style < CASE_COUNT ? t->case_style : 0]));
   char tmp[600];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
@@ -185,11 +191,17 @@ int theme_list_files(const char *dir, const char *const *exts, char (**out)[THEM
   int n = 0, cap = 0;
   struct dirent *e;
   while ((e = readdir(d))) {
-    if (e->d_name[0] == '.') continue;
-    const char *dot = strrchr(e->d_name, '.');
-    if (!dot || strlen(e->d_name) >= THEME_FILE_LEN) continue;
+    if (e->d_name[0] == '.' || strlen(e->d_name) >= THEME_FILE_LEN) continue;
     int ok = 0;
-    for (int i = 0; exts[i]; i++) if (!strcasecmp(dot + 1, exts[i])) ok = 1;
+    if (!exts) {                                 /* dossiers seulement */
+      char p[1024];
+      struct stat st;
+      snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+      ok = !stat(p, &st) && S_ISDIR(st.st_mode);
+    } else {
+      const char *dot = strrchr(e->d_name, '.');
+      if (dot) for (int i = 0; exts[i]; i++) if (!strcasecmp(dot + 1, exts[i])) ok = 1;
+    }
     if (!ok) continue;
     if (n == cap) {
       cap = cap ? cap * 2 : 16;

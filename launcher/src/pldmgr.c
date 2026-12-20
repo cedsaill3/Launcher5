@@ -177,23 +177,22 @@ const char *pm_link(const char *old_slot, int autostart) {
   return NULL;
 }
 
-int pm_update(const char *slot) {
-  char s[500], path[600];
+/* nouvelle version dans la source de Launcher5 ? latest : derniere version connue de Payload Manager */
+int pm_check(char *latest, size_t n) {
   json_t *j = NULL, *it;
   size_t i;
-  int todo = 0;
+  int r = 0;
+  latest[0] = 0;
   if (ask("GET", "/api/v1/status?id=launcher5&refresh=1", NULL, 120, &j) != 200) { json_decref(j); return -1; }
-  json_array_foreach(json_object_get(j, "slots"), i, it)
-    if (!strcmp(str(it, "slot"), slot)) todo = json_is_true(json_object_get(it, "update_available"));
+  json_array_foreach(json_object_get(j, "slots"), i, it) {
+    if (strcmp(str(it, "kind"), "repo")) continue;
+    if (r < 1) r = 1;
+    if (!latest[0] || json_is_true(json_object_get(it, "update_available"))) snprintf(latest, n, "%s", str(it, "latest_version"));
+    if (json_is_true(json_object_get(it, "update_available"))) r = 2;
+  }
   json_decref(j);
-  if (!todo) return 0;
-  url_enc(slot, s, sizeof s);
-  snprintf(path, sizeof path, "/api/v1/update?slot=%s", s);
-  int code = ask("POST", path, NULL, 900, &j);
-  int ok = code == 200 && json_is_true(json_object_get(j, "updated"));
-  plat_log("Payload Manager : mise a jour de sa copie %s (%d %s%s)", ok ? "faite" : "refusee", code, str(j, "version"), str(j, "message"));
-  json_decref(j);
-  return ok ? 1 : -1;
+  plat_log("Payload Manager : %s (%s)", r == 2 ? "mise a jour disponible" : r ? "a jour" : "Launcher5 absent", latest);
+  return r;
 }
 
 /* Desinstallation : Launcher5 retire tout ce qu'il a mis dans Payload Manager, par ses propres

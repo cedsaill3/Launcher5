@@ -2,112 +2,79 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.22 · [English below](#english)
+**par cedsaill** · v2.5.23 · [English below](#english)
 
-Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Xbox 360 et Switch,
-les homebrews et les payloads. Au premier lancement, il installe kstuff et ShadowMount et
-s'ajoute au démarrage de la console.
+Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Wii U, Xbox 360,
+Switch, 3DS et DS, les homebrews et les payloads. Chaque console a son propre menu, fait à l'image du sien.
+Au premier lancement, il installe kstuff et ShadowMount et s'ajoute au démarrage de la console.
 
 **Launcher5 charge directement les disques durs WBFS de la Wii** : branche ton disque sur la PS5, tes jeux
 apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 
 ![Prêt à jouer](docs/pret-a-jouer.jpg)
 
-| Payloads | Catalogue de payloads |
+| Le menu | Homebrews |
 |---|---|
-| ![Payloads](docs/payloads.jpg) | ![Catalogue](docs/catalogue.jpg) |
-
-![Cover Flow](docs/coverflow.jpg)
-
-| Grille | Carrousel | Éventail |
-|---|---|---|
-| ![Grille](docs/grille.jpg) | ![Carrousel](docs/carrousel.jpg) | ![Éventail](docs/eventail.jpg) |
-
-| Paramètres (avec aperçu) | Studio Thème |
-|---|---|
-| ![Paramètres](docs/parametres.jpg) | ![Studio Thème](docs/studio-theme.png) |
-
-| Switch 1 | Switch 2 |
-|---|---|
-| ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
+| ![Menu](docs/menu.jpg) | ![Homebrews](docs/homebrews.jpg) |
 
 | Jeux PS2 | Jeux Wii |
 |---|---|
 | ![Jeux PS2](docs/ps2.jpg) | ![Jeux Wii](docs/wii.jpg) |
 
-| Jeux Xbox 360 |
-|---|
-| ![Jeux Xbox 360](docs/xbox360.jpg) |
+| Jeux Wii U | Jeux Xbox 360 |
+|---|---|
+| ![Jeux Wii U](docs/wiiu.jpg) | ![Jeux Xbox 360](docs/xbox360.jpg) |
 
-![Galerie de thèmes](docs/galerie.jpg)
+| Switch 1 | Switch 2 |
+|---|---|
+| ![Switch 1](docs/switch1.jpg) | ![Switch 2](docs/switch2.jpg) |
+
+| Grille | Carrousel | Éventail |
+|---|---|---|
+| ![Grille](docs/grille.jpg) | ![Carrousel](docs/carrousel.jpg) | ![Éventail](docs/eventail.jpg) |
+
+| Payloads | Catalogue de payloads |
+|---|---|
+| ![Payloads](docs/payloads.jpg) | ![Catalogue](docs/catalogue.jpg) |
+
+| Mods | Paramètres |
+|---|---|
+| ![Mods](docs/mods.jpg) | ![Paramètres](docs/parametres.jpg) |
 
 ## Fonctions
-- **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, `autoload.txt`
-  créé ou complété (l'ancien est sauvegardé), jeux prêts à l'ouverture
+- **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, jeux prêts à l'ouverture
 - **Toujours la dernière version de kstuff-ng** : vérifiée une fois par jour, en place à l'allumage suivant
-- **État de la console** (Paramètres) : kstuff, ShadowMount et démarrage vérifiés d'un coup d'œil,
-  **✕ Tout réparer** remet tout en place
-- **4 affichages** au pavé tactile : Cover Flow, Grille, Carrousel, Éventail
-- **Vraies jaquettes pour toutes les consoles** : PS5, PS4, PS2, Wii, Xbox 360, Switch 1 et Switch 2, téléchargées toutes
-  seules depuis la [base Launcher5](https://github.com/cedsaill3/Launcher5-covers),
-  [GameTDB](https://www.gametdb.com), [ps2-covers](https://github.com/xlenore/ps2-covers),
-  [XboxUnity](https://xboxunity.net) et Wikipédia
-  (marche même quand Sony est bloqué par DNS) ; boîtier avec l'icône pour les jeux introuvables, homebrews en rouge, ou ta jaquette dans `jaquettes/` ;
-  tes propres images de boîtier dans `boitiers/` (`ps5.png`, `ps4.png`, `switch.png`, `switch2.png`, `ps2.png`, `wii.png`, `xbox360.png`, zone de la jaquette transparente)
-- **Jeux Switch** : les jeux de ProsperoEden apparaissent dans Launcher5 et se lancent directement
-  avec ✕ ([configuration nécessaire](#jeux-switch))
-- **Jeux PS2** : les jeux de PS5SX2 apparaissent avec leur jaquette et se lancent directement
-  avec ✕ ([configuration nécessaire](#jeux-ps2))
-- **Jeux Wii** : branche ton disque dur de Wii au format **WBFS**, Launcher5 le lit directement, sans
-  conversion ni copie ([configuration nécessaire](#jeux-wii))
-- **Jeux Xbox 360** : les jeux de PS5X360 apparaissent dans Launcher5 et se lancent directement
-  avec ✕ ([configuration nécessaire](#jeux-xbox-360))
-- **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie
-- **Galerie de thèmes** : 73 fonds 4K et thèmes complets à installer à la manette
-- Sections : Jeux PS5, Jeux PS4, Jeux PS2, Jeux Wii, Jeux Xbox 360, Switch 1, Switch 2, Médias, Homebrews, Émulateurs, Payloads, Récents, Mes dossiers, Mods, Xplorer
-- **Mods** : patchs de jeux installés depuis leur source (VI-Patch pour GTA VI), réglages et
-  « Jouer avec le patch »
-- **Xplorer** : parcourir les stockages (interne, USB, disque étendu), copier, déplacer, supprimer
-  des jeux et des fichiers entre eux, voir le contenu d'un fichier ; le système reste protégé
-- **Section Payloads** : catalogue avec mises à jour, liste « Au démarrage », payloads actifs
-  affichés en haut à droite, payloads noyau envoyés seulement au démarrage et jamais deux fois
-- Les jeux installés ou montés (PKG, FPKG) apparaissent tout seuls, même launcher ouvert
-- **Studio Thème** à la manette : 24 thèmes dont **Loader GX** (interface claire façon USB Loader GX) et **Rebug** (interface façon XMB), 9 fonds d'écran, fond animé, couleurs, effets animés,
-  particules, style de boîtier, musique d'ambiance (une musique fournie)
-- Sons d'interface (5 styles) et sons de démarrage
-- **Menu rapide** (OPTIONS) : catalogue de payloads, aide, relancer, vider le cache des jaquettes,
-  arrêter complètement le launcher
-- **Mise à jour automatique** depuis GitHub
-- Dossiers, favoris, noms perso, jeux masqués, temps de jeu, économiseur d'écran, masquer l'IP
+- **Le menu de chaque console** : PS5, PS4, PS2, Wii, Wii U, Xbox 360, Switch, 3DS et DS ont chacun leur menu et leur fond ;
+  le pavé tactile passe aussi en Cover Flow, Grille, Carrousel ou Éventail
+- **Vrais boîtiers et vraies jaquettes** pour toutes les consoles, téléchargées toutes seules depuis la
+  [base Launcher5](https://github.com/cedsaill3/Launcher5-covers), [GameTDB](https://www.gametdb.com),
+  [ps2-covers](https://github.com/xlenore/ps2-covers), [XboxUnity](https://xboxunity.net) et Wikipédia ;
+  ta jaquette dans `jaquettes/`, ton boîtier dans `boitiers/`
+- **Jeux Switch, PS2, Wii, Wii U, Xbox 360, 3DS et DS** : ils apparaissent dans Launcher5 et se lancent directement
+  avec ✕ dans leur émulateur (configuration plus bas)
+- **Homebrews** et **Payloads** : catalogue avec mises à jour, liste « Au démarrage », payloads actifs affichés en haut à droite
+- **Mods** : patchs de jeux installés depuis leur source, réglages et « Jouer avec le patch »
+- **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie ; favoris, noms perso, jeux masqués, temps de jeu
+- **Tes images et ta musique** : remplace le fond de n'importe quelle section, économiseur d'écran en diaporama des fonds, sons d'interface
+- **Réglages en plein écran** : alimentation, état de la console (**✕ Tout réparer**), mises à jour, démarrage, désinstallation
+- **Mises à jour par Payload Manager** : ajoute le dépôt Launcher5 dans Payload Manager pour les recevoir
 - Français, anglais, espagnol, allemand, italien, portugais selon la langue de la console
-- Tuile **Launcher5** sur l'accueil de la PS5, affichage par la carte graphique (4K, 60 images/s),
-  images/s et résolution affichées en haut à droite
-- **Sauvegarde sur USB** : réglages, favoris, dossiers, temps de jeu, thèmes et images, à restaurer en un bouton
-  (*Paramètres › Console et aide*) ; après une réinitialisation, réinstalle tes jeux avant de restaurer
-- **Désinstallation** depuis les Paramètres
+- Tuile **Launcher5** sur l'accueil de la PS5, affichage par la carte graphique (4K, 60 images/s)
 
 ## Installation
 **Nouvelle installation**
-1. PS5 jailbreakée avec un chargeur ELF actif (port 9021).
+1. PS5 jailbreakée avec un chargeur ELF actif (port 9021) et **Payload Manager** installé.
 2. Télécharge `launcher5.elf` dans les [Releases](../../releases) et envoie-le au port 9021.
 3. Le launcher installe sa tuile **Launcher5** sur l'accueil et s'ouvre.
-4. Au premier lancement, il installe kstuff et ShadowMount puis pose deux questions, « Non » choisi
-   d'avance : **Ajouter à Payload Manager ?** et **Ajouter launcher5.elf dans autoload.txt ?**
-   Rien n'est ajouté sans ton accord ; l'ancien `autoload.txt` est toujours sauvegardé.
+4. Au premier lancement, il installe kstuff et ShadowMount puis demande **Ajouter à Payload Manager ?**
+   (« Non » choisi d'avance). Avec « Oui », Launcher5 est ajouté avec son icône et démarre avec la console.
 
-**Tu as déjà une version précédente**
-- Accepte la mise à jour proposée dans le launcher, ou envoie le nouveau `launcher5.elf` au port 9021.
-- Ton `autoload.txt` n'est pas modifié, tes réglages, thèmes, favoris et dossiers sont conservés.
-
-Pour revenir à ton ancien `autoload.txt` : **Paramètres › Démarrage de Launcher5 › Manuel**.
+**Tu as déjà une version précédente** : envoie le nouveau `launcher5.elf` au port 9021, ou mets-le à jour
+depuis Payload Manager. Tes réglages, favoris et dossiers sont conservés.
 
 **Désinstaller** : comme toute appli, **Options › Supprimer** sur la tuile Launcher5, ou
 **Paramètres › Console et aide › Désinstaller Launcher5** (en gardant tes réglages ou en effaçant tout).
-Tout est retiré, Payload Manager compris, et ton `autoload.txt` d'origine est remis. Pas besoin de redémarrer.
-
-**Payload Manager** : pour y retrouver Launcher5 avec son icône, ajoute cette source dans
-ses sources (Gérer les sources) :
-`https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`
+Tout est retiré, Payload Manager compris. Pas besoin de redémarrer.
 
 Testé sur CFI-1216A, firmware 13.60.
 
@@ -184,45 +151,54 @@ Launcher5 ne fournit aucun jeu.
 
 Les jaquettes viennent de [XboxUnity](https://xboxunity.net). Launcher5 ne fournit aucun jeu.
 
+## Jeux Wii U, 3DS et DS
+> **PS5-ECAM doit être installé** : Launcher5 n'est pas un émulateur, il ouvre PS5-ECAM directement sur le jeu choisi.
+
+| Dossier sur la PS5 | Contenu |
+|---|---|
+| `/data/cemu/games/` | jeux Wii U (`.wua`, `.wud`, `.wux` ou dossier du jeu) |
+| `/data/azahar/games/` | jeux 3DS (`.3ds`, `.cci`, `.cxi`…) |
+| `/data/melonds/games/` | jeux DS (`.nds`) |
+
+Ouvre Launcher5 : tes jeux sont dans **Jeux Wii U**, **Jeux 3DS** et **Jeux DS**, avec leur nom et leur jaquette
+([GameTDB](https://www.gametdb.com)). ✕ lance le jeu ; quand tu le quittes, tu reviens dans Launcher5.
+Une image du même nom que le jeu (`Jeu.png`) devient son icône. Launcher5 ne fournit aucun jeu.
+
 ## Mises à jour
-Le launcher vérifie une fois par jour s'il existe une nouvelle version sur GitHub
-(Paramètres › Mises à jour). Dans **Paramètres › Mises à jour › Mettre à jour**, ✕ la télécharge,
-vérifie son empreinte SHA-256 et l'installe : le launcher redémarre tout seul.
+> **Pour recevoir les mises à jour, ajoute le dépôt Launcher5 dans Payload Manager.**
 
-La nouvelle version est enregistrée sur la console :
+Dans Payload Manager, **Gérer les sources**, ajoute cette adresse :
 
 ```
-/data/launcher5/launcher5.elf
+https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json
 ```
 
-> **Autoload** : en mode autoloader, la copie de `ps5_autoloader` est tenue à jour toute seule.
-> Si un autre outil lance Launcher5 au démarrage, fais-le pointer sur
-> `/data/launcher5/launcher5.elf`. Le fichier `launcher5.elf` que tu gardes sur ton PC ou ta
-> clé USB, lui, n'est pas modifié.
+Launcher5 apparaît avec son icône. Quand une nouvelle version sort, Payload Manager la propose ; elle se voit
+aussi dans **Paramètres › Mises à jour**. Le launcher peut ajouter le dépôt lui-même :
+**Réglages › Payloads › Ajouter le dépôt Launcher5 dans Payload Manager**.
 
 ## Manette
 | Touche | Action |
 |---|---|
-| Pavé tactile | Cover Flow / Grille / Carrousel / Éventail |
+| ○ | ouvrir le menu (jeux, homebrews, réglages) / retour |
+| Pavé tactile | menu de la console / Cover Flow / Grille / Carrousel / Éventail |
 | L1 / R1 | sections |
 | ✕ | jouer / ouvrir |
-| △ | options (dossiers, renommer, changer de catégorie, masquer, thème…) |
+| △ | options (dossiers, renommer, changer de catégorie, masquer…) |
 | □ | déplacer |
-| OPTIONS | menu rapide (catalogue de payloads, aide, relancer, vider le cache des jaquettes, arrêter le launcher) |
-| ○ | retour |
 
 ## Personnaliser
 Dans `/data/launcher5` sur la PS5, par FTP :
 
 | Dossier | Contenu |
 |---|---|
-| `fonds/` | images de fond |
-| `musique/` | musiques d'ambiance (ogg, mp3, flac, wav, mod…) |
-| `themes/` | thèmes (.json) |
+| `mes-fonds/` | tes fonds, nommés comme la section : `ps5`, `ps4`, `ps2`, `wii`, `wiiu`, `xbox360`, `switch`, `switch2`, `3ds`, `ds`, `homebrews`, `payloads`, `mods`, `parametres` (jpg ou png, 1920 × 1080) |
+| `musique/` | tes musiques (mp3, ogg, flac, wav) |
 | `jaquettes/` | jaquettes perso : `<ID du jeu>.jpg` ou `.png` (ex. `PPSA01234.jpg`) |
+| `boitiers/` | tes boîtiers : `ps5.png`, `ps4.png`, `switch.png`… (zone de la jaquette transparente) |
 | `/data/payloads/` | tes payloads (.elf) ; une image du même nom devient son icône |
 
-Le launcher recharge tout seul un menu, un thème ou une jaquette modifiés.
+Le launcher recharge tout seul un menu, une image ou une jaquette modifiés.
 
 ## Compiler
 - PS5 : SDK [ps5-payload-dev](https://github.com/ps5-payload-dev/sdk), dans Ubuntu (WSL) :
@@ -244,39 +220,22 @@ et restent la propriété de leurs auteurs.
 
 ## English
 
-**Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4,
-PS2, Wii, Xbox 360 and Switch games, homebrew and payloads. On first launch it installs kstuff and ShadowMount and adds
-itself to the console startup.
+**Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4, PS2, Wii,
+Wii U, Xbox 360, Switch, 3DS and DS games, homebrew and payloads. Every console has its own menu, modelled on the
+real one. On first launch it installs kstuff and ShadowMount and adds itself to the console startup.
 
 **Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
 with no conversion and no copy.
 
-Real covers for every console (PS5, PS4, PS2, Wii, Xbox 360, Switch 1 and 2), Cover Flow, grid, carousel, fan, animated themes, sounds, folders, music, a file explorer
-(Xplorer: copy, move and delete games and files between storages), GPU rendering in 4K at 60 fps. The interface
+Real cases and covers for every console, console menus plus Cover Flow, grid, carousel and fan views, your own
+backgrounds and music, folders and categories, full-screen settings, GPU rendering in 4K at 60 fps. The interface
 follows the console language (French, English, Spanish, German, Italian, Portuguese).
 
-**Install:** download `launcher5.elf` from [Releases](../../releases) and send
-`launcher5.elf` to your ELF loader (port 9021). A *Launcher5* tile is added to the PS5 home screen.
-On first launch it asks two questions, *No* preselected: *Add to Payload Manager?* and
-*Add launcher5.elf to autoload.txt?* Nothing is added without your consent; your previous `autoload.txt`
-is backed up (*Settings › Launcher5 startup › Manual* restores it). If something is missing,
-*Settings › Console and help › Console status › ✕ Fix everything* sets it all up again.
-Coming from a previous version: accept the update offered in the launcher (or send the new
-`launcher5.elf`); your `autoload.txt` and settings are kept.
-
-| Switch 1 | Switch 2 |
-|---|---|
-| ![Switch 1](docs/switch1-en.jpg) | ![Switch 2](docs/switch2-en.jpg) |
-
-| PS2 games | Wii games |
-|---|---|
-| ![PS2 games](docs/ps2-en.jpg) | ![Wii games](docs/wii-en.jpg) |
-
-| Xbox 360 games |
-|---|
-| ![Xbox 360 games](docs/xbox360-en.jpg) |
-
-![Theme gallery](docs/galerie-en.jpg)
+**Install:** you need an ELF loader (port 9021) and **Payload Manager**. Download `launcher5.elf` from
+[Releases](../../releases) and send it to port 9021. A *Launcher5* tile is added to the PS5 home screen.
+On first launch it asks *Add to Payload Manager?* (*No* preselected); with *Yes*, Launcher5 is added with its
+icon and starts with the console. Coming from a previous version: send the new `launcher5.elf`, or update it from
+Payload Manager; your settings are kept.
 
 **Switch games:** games from ProsperoEden show up in Launcher5 and start directly with ✕.
 **ProsperoEden must be installed and configured first** (version 1.000.080 or later), with files dumped
@@ -308,24 +267,25 @@ cover; ✕ starts the game. To return to Launcher5, click the touchpad and close
 
 **Always the latest kstuff-ng:** checked once a day, used at the next boot.
 
-**Your own categories:** △ › Change category › + New category. **Theme gallery:** 73 wallpapers in 4K
-and full themes, installed with the controller.
+**Wii U, 3DS and DS games:** **PS5-ECAM must be installed first**. Put your games in `/data/cemu/games/` (Wii U),
+`/data/azahar/games/` (3DS) and `/data/melonds/games/` (DS); they show up with their name and cover and start with ✕.
+Launcher5 does not provide games.
 
-**USB backup:** *Settings › Console and help › Back up to USB* saves settings, favourites, folders, play time,
-themes and images; *Restore from USB* brings them back. After a console reset, reinstall your games before restoring.
+**Your own categories:** △ › Change category › + New category.
+
+**Your own backgrounds:** copy an image named like the section (`ps5.jpg`, `wiiu.jpg`, `homebrews.jpg`…) to
+`/data/launcher5/mes-fonds/` over FTP.
 
 **Uninstall:** like any app, *Options › Delete* on the Launcher5 tile, or *Settings › Console and help › Uninstall
-Launcher5*. Everything is removed, Payload Manager included, and your original `autoload.txt` is restored. No restart needed.
+Launcher5*. Everything is removed, Payload Manager included. No restart needed.
 
-**Payload Manager:** to get Launcher5 there with its icon, add this source in its sources list:
+**Updates:** to get updates, **add the Launcher5 repository to Payload Manager** (*Manage sources*):
 `https://raw.githubusercontent.com/cedsaill3/Launcher5/main/pldmgr/payloads.json`
+Payload Manager then offers each new version. The launcher can add it for you:
+*Settings › Payloads › Add the Launcher5 repository to Payload Manager*.
 
-**Updates:** the launcher checks GitHub once a day; *Settings › Updates › Update* downloads the new version,
-verifies its SHA-256 and installs it. It is saved on the console as `/data/launcher5/launcher5.elf`:
-**point your autoload to that file** so the console always starts the latest version.
-
-**Controls:** touchpad = Cover Flow / Grid / Carousel / Fan · L1/R1 = sections · ✕ play · △ options ·
-□ move · OPTIONS quick menu · ○ back.
+**Controls:** ○ menu / back · touchpad = console menu / Cover Flow / Grid / Carousel / Fan · L1/R1 = sections ·
+✕ play · △ options · □ move.
 
 **Custom covers:** put `<game ID>.jpg` in `/data/launcher5/jaquettes/` over FTP.
 

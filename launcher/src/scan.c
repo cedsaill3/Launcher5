@@ -9,6 +9,7 @@
  *   /data/PCSX2/games/, disques USB      jeux PS2 (ouverts par PS5SX2)
  *   disque dur WBFS, fichiers .wbfs      jeux Wii (liste faite par wii.c, ouverts par Porpoise)
  *   (PS5X360)/assets/roms, xbox360        jeux Xbox 360 (ouverts par PS5X360)
+ *   /data/cemu, azahar, melonds/games     jeux Wii U, 3DS, DS (ouverts par PS5-ECAM)
  *   /data/payloads/(nom).elf            payloads (et dossiers de Payload Manager, etaHEN)
  *
  * Launcher5 (c) 2026 cedsaill
@@ -1212,14 +1213,181 @@ static void scan_x360(Menu *m) {
   free(g);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jeux Wii U, 3DS et DS : memes dossiers et memes formats que PS5-ECAM  */
+/* (Cemu, Azahar, melonDS), qui les ouvre avec « --rom »                */
+/* ------------------------------------------------------------------ */
+#define ECAM_ID  "PPSA99360"
+#define ECAM_MAX 1024
+
+static int ext_in(const char *name, const char *const *list) {
+  const char *x = strrchr(name, '.');
+  if (!x) return 0;
+  for (int i = 0; list[i]; i++) if (!strcasecmp(x + 1, list[i])) return 1;
+  return 0;
+}
+
+/* balise d'un meta.xml de Wii U : « <longname_en type="string" length="512">Mario Kart 8</longname_en> » */
+static int xml_tag(const char *x, const char *tag, char *out, size_t n) {
+  char o[48];
+  snprintf(o, sizeof o, "<%s", tag);
+  const char *s = strstr(x, o);
+  if (!s || !(s = strchr(s, '>'))) return 0;
+  s++;
+  size_t l = strcspn(s, "<");
+  while (l && isspace((unsigned char)s[l - 1])) l--;
+  while (l && isspace((unsigned char)*s)) { s++; l--; }
+  if (l >= n) l = n - 1;
+  for (size_t i = 0; i < l; i++) out[i] = s[i] == '\n' || s[i] == '\r' || s[i] == '\t' ? ' ' : s[i];
+  out[l] = 0;
+  return l > 0;
+}
+
+/* jeu Wii U extrait : dossiers code, content et meta ; 1 si c'est un jeu (pas une mise a jour ni un DLC) */
+static int wiiu_folder(const char *dir, App *a) {
+  char p[PATH_LEN + 32], x[8192], v[600];
+  snprintf(p, sizeof p, "%s/code", dir);
+  if (!exists(p)) return 0;
+  snprintf(p, sizeof p, "%s/meta/meta.xml", dir);
+  FILE *f = fopen(p, "rb");
+  if (!f) return 0;
+  size_t n = fread(x, 1, sizeof x - 1, f);
+  fclose(f);
+  x[n] = 0;
+  if (xml_tag(x, "title_id", v, sizeof v) && strncmp(v, "00050000", 8)) return 0;   /* 0005000E : mise a jour */
+  static const char *const LN[L_COUNT] = { "longname_fr", "longname_en", "longname_es", "longname_de", "longname_it", "longname_pt" };
+  int l = i18n_lang();
+  if (!xml_tag(x, LN[l >= 0 && l < L_COUNT ? l : 1], v, sizeof v)) xml_tag(x, "longname_en", v, sizeof v);
+  if (v[0]) snprintf(a->title, sizeof a->title, "%s", v);
+  char pc[64] = "", cc[16] = "";
+  if (xml_tag(x, "product_code", pc, sizeof pc) && xml_tag(x, "company_code", cc, sizeof cc) && strlen(pc) >= 10 && strlen(cc) >= 2)
+    snprintf(a->serial, sizeof a->serial, "%.4s%.2s", pc + strlen(pc) - 4, cc + strlen(cc) - 2);
+  return 1;
+}
+
+/* numero du jeu sur sa boite (celui de GameTDB) lu dans le fichier */
+static void ecam_serial(const char *path, int kind, char out[16]) {
+  unsigned char h[0x200];
+  out[0] = 0;
+  FILE *f = fopen(path, "rb");
+  if (!f) return;
+  const char *x = strrchr(path, '.');
+  if (kind == KIND_NDS && !strcasecmp(x, ".nds")) {
+    if (!read_at(f, 0, h, 0x10) && isalnum(h[0x0c]) && isalnum(h[0x0d]) && isalnum(h[0x0e]) && isalnum(h[0x0f]))
+      snprintf(out, 16, "%.4s", (const char *)h + 0x0c);
+  } else if (kind == KIND_N3DS && (!strcasecmp(x, ".3ds") || !strcasecmp(x, ".cci") || !strcasecmp(x, ".cxi"))) {
+    long long at = 0;                            /* .3ds / .cci : NCSD, le jeu est la premiere partition */
+    if (strcasecmp(x, ".cxi") && !read_at(f, 0, h, 0x200) && !memcmp(h + 0x100, "NCSD", 4))
+      at = (long long)(h[0x120] | h[0x121] << 8 | h[0x122] << 16 | (uint32_t)h[0x123] << 24) * 0x200;
+    if (!read_at(f, at, h, 0x200) && !memcmp(h + 0x100, "NCCH", 4)) {
+      const char *pc = (const char *)h + 0x150;  /* « CTR-P-AMKE » */
+      size_t l = strnlen(pc, 16);
+      if (l >= 10 && pc[3] == '-' && pc[5] == '-') snprintf(out, 16, "%.4s", pc + 6);
+    }
+  } else if (kind == KIND_WIIU && !strcasecmp(x, ".wud")) {
+    if (!read_at(f, 0, h, 10) && !memcmp(h, "WUP-", 4)) snprintf(out, 16, "%.4s01", (const char *)h + 6);
+  }
+  fclose(f);
+  for (char *c = out; *c; c++) if (!isalnum((unsigned char)*c)) { out[0] = 0; break; }
+}
+
+typedef struct { char path[PATH_LEN]; int kind, dir; } EGame;
+
+static void scan_ecam_dir(const char *dir, int kind, int depth, EGame *g, int *n) {
+  static const char *const WIIU[] = { "wua", "wud", "wux", "zip", "7z", "rar", "tar", NULL };
+  static const char *const N3DS[] = { "3ds", "cci", "cxi", "app", "3dsx", "elf", "z3ds", "zcci", "zcxi", "z3dsx", NULL };
+  static const char *const NDS[] = { "nds", "zip", "7z", "rar", "tar", NULL };
+  const char *const *ok = kind == KIND_WIIU ? WIIU : kind == KIND_N3DS ? N3DS : NDS;
+  DIR *d = opendir(dir);
+  if (!d) return;
+  struct dirent *e;
+  struct stat st;
+  char p[PATH_LEN];
+  while ((e = readdir(d)) && *n < ECAM_MAX) {
+    if (e->d_name[0] == '.') continue;
+    if ((size_t)snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= sizeof p || stat(p, &st)) continue;
+    if (S_ISDIR(st.st_mode)) {
+      char c[PATH_LEN + 8];
+      snprintf(c, sizeof c, "%s/code", p);
+      if (kind == KIND_WIIU && exists(c)) { g[*n].kind = kind; g[*n].dir = 1; snprintf(g[(*n)++].path, PATH_LEN, "%s", p); }
+      else if (depth) scan_ecam_dir(p, kind, depth - 1, g, n);
+    } else if (S_ISREG(st.st_mode) && ext_in(e->d_name, ok)) {
+      g[*n].kind = kind; g[*n].dir = 0;
+      snprintf(g[(*n)++].path, PATH_LEN, "%s", p);
+    }
+  }
+  closedir(d);
+}
+
+/* nom et numero de boite que PS5-ECAM a trouves pour ce jeu (/data/ps5cemu/library.json) */
+static void ecam_known(json_t *lib, int kind, const char *path, App *a) {
+  static const char *const SIDE[] = { "wiiu", "3ds", "ds" };
+  size_t i;
+  json_t *g;
+  json_array_foreach(json_object_get(lib, SIDE[kind - KIND_WIIU]), i, g) {
+    const char *gp = json_string_value(json_object_get(g, "path"));
+    if (!gp || strcmp(gp, path)) continue;
+    const char *nm = json_string_value(json_object_get(g, "name")), *id = json_string_value(json_object_get(g, "gameId"));
+    if (nm && *nm) snprintf(a->title, sizeof a->title, "%s", nm);
+    if (id && strlen(id) >= 4 && strlen(id) <= 6 && strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == strlen(id))
+      snprintf(a->serial, sizeof a->serial, "%s", id);
+    return;
+  }
+}
+
+const char *ecam_emulator(Menu *m) {
+  for (int i = 0; i < m->napps; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && (!strcmp(m->apps[i].id, ECAM_ID) || has_word(m->apps[i].title, "playtendoh") || has_word(m->apps[i].title, "ps5cemu")))
+      return m->apps[i].id;
+  return NULL;
+}
+
+static void scan_ecam(Menu *m) {
+  const char *emu = ecam_emulator(m);
+  if (!emu) return;
+  char who[ID_LEN], p[PATH_LEN];
+  snprintf(who, sizeof who, "%s", emu);
+  EGame *g = calloc(ECAM_MAX, sizeof *g);
+  if (!g) return;
+  int n = 0;
+  static const struct { const char *dir; int kind; } W[] = {
+    { "/data/cemu/games", KIND_WIIU }, { "/data/azahar/games", KIND_N3DS }, { "/data/melonds/games", KIND_NDS } };
+  for (size_t i = 0; i < sizeof W / sizeof *W; i++) {
+    P(p, sizeof p, "%s", W[i].dir, NULL);
+    scan_ecam_dir(p, W[i].kind, 4, g, &n);
+  }
+  static const char *const TAG[] = { "wiiu", "3ds", "ds" };
+  P(p, sizeof p, "/data/ps5cemu/library.json", NULL, NULL);
+  json_t *lib = json_load_file(p, 0, NULL);
+  for (int i = 0; i < n; i++) {
+    App a = {0};
+    const char *sl = strrchr(g[i].path, '/'), *nm = sl ? sl + 1 : g[i].path;
+    const char *dot = g[i].dir ? NULL : strrchr(nm, '.');
+    char file[300];
+    snprintf(file, sizeof file, "%.*s.rom", dot ? (int)(dot - nm) : (int)strlen(nm), nm);
+    ps2_title(file, &a);                         /* nom tire du fichier ou du dossier */
+    a.serial[0] = 0;
+    if (g[i].dir) { if (!wiiu_folder(g[i].path, &a)) continue; }
+    else ecam_serial(g[i].path, g[i].kind, a.serial);
+    if (lib) ecam_known(lib, g[i].kind, g[i].path, &a);   /* deja reconnu par PS5-ECAM : son nom, son numero */
+    snprintf(a.path, sizeof a.path, "%s", g[i].path);
+    snprintf(a.id, sizeof a.id, "%s:%08x", TAG[g[i].kind - KIND_WIIU], (unsigned)rom_hash(nm));   /* le nom : le jeu peut changer de dossier */
+    snprintf(a.cat, sizeof a.cat, "%s", who);
+    for (int k = 0; k < 2 && !a.icon[0]; k++) {  /* image posee a cote du jeu (Jeu.png ou Jeu.jpg), comme dans PS5-ECAM */
+      char c[PATH_LEN + 8];
+      int l = g[i].dir ? (int)strlen(g[i].path) : dot ? (int)(strlen(g[i].path) - strlen(dot)) : (int)strlen(g[i].path);
+      snprintf(c, sizeof c, "%.*s.%s", l, g[i].path, k ? "jpg" : "png");
+      if (strlen(c) < sizeof a.icon && exists(c)) snprintf(a.icon, sizeof a.icon, "%s", c);
+    }
+    a.kind = g[i].kind;
+    if (!menu_find_app(m, a.id)) menu_add_app(m, &a);
+  }
+  if (lib) json_decref(lib);
+  free(g);
+}
+
 void scan_all(Menu *m) {
-  /* section Parametres du launcher (les titres sont mis a jour par l'interface) */
-  add_system(m, "cfg:theme", "Thème");
-  add_system(m, "cfg:view", "Affichage");
-  add_system(m, "cfg:saver", "Économiseur d'écran");
-  add_system(m, "cfg:return", "Retour automatique");
-  add_system(m, "cfg:folders", "Mes dossiers");
-  add_system(m, "cfg:hidden", "Éléments masqués");
+  /* sortie vers l'accueil de la console (Reglages > Quitter) */
   add_system(m, "sys:home", "Quitter vers l'accueil PS5");
   scan_installed(m);
   scan_homebrew(m);
@@ -1227,6 +1395,7 @@ void scan_all(Menu *m) {
   scan_ps2(m);
   scan_wii(m);
   scan_x360(m);
+  scan_ecam(m);
   scan_payloads(m);
   mark_doubles(m);
 }

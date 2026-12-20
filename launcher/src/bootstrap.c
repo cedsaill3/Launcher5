@@ -47,7 +47,6 @@
 #include "version.h"
 #include "racine.h"
 #include "pldmgr.h"
-#include "sauve.h"
 #include "relais.h"
 
 #define DATA_DIR      "/data/launcher5"
@@ -75,16 +74,6 @@ INCBIN(ui_elf, "build/launcher5-ui.elf")
 INCBIN(fake_param, "assets/relay/param.json")
 INCBIN(fake_icon, "assets/relay/icon0.png")
 /* fonds d'ecran fournis avec Launcher5 */
-INCBIN(wall1, "assets/fonds/launcher5-01.jpg")
-INCBIN(wall2, "assets/fonds/launcher5-02.jpg")
-INCBIN(wall3, "assets/fonds/launcher5-03.jpg")
-INCBIN(wall4, "assets/fonds/launcher5-04.jpg")
-INCBIN(wall5, "assets/fonds/launcher5-05.jpg")
-INCBIN(wall6, "assets/fonds/launcher5-06.jpg")
-INCBIN(wall7, "assets/fonds/launcher5-07.jpg")
-INCBIN(wall8, "assets/fonds/launcher5-crane.jpg")
-INCBIN(wall9, "assets/fonds/launcher5.jpg")          /* fond de base */
-/* images de boitiers PS5 / PS4 (style « Images ») */
 INCBIN(case_ps5, "assets/boitiers/ps5.png")
 INCBIN(case_ps4, "assets/boitiers/ps4.png")
 INCBIN(case_nx, "assets/boitiers/switch.png")
@@ -92,8 +81,48 @@ INCBIN(case_nx2, "assets/boitiers/switch2.png")
 INCBIN(case_ps2, "assets/boitiers/ps2.png")
 INCBIN(case_wii, "assets/boitiers/wii.png")
 INCBIN(case_x360, "assets/boitiers/xbox360.png")
+INCBIN(case_hb, "assets/boitiers/homebrew.png")
+/* fonds des menus de console */
+INCBIN(fm_ps5, "assets/fonds-menus/ps5.jpg")
+INCBIN(fm_ps4, "assets/fonds-menus/ps4.jpg")
+INCBIN(fm_ps2, "assets/fonds-menus/ps2.jpg")
+INCBIN(fm_wii, "assets/fonds-menus/wii.jpg")
+INCBIN(fm_wiiu, "assets/fonds-menus/wiiu.jpg")
+INCBIN(fm_3ds, "assets/fonds-menus/3ds.jpg")
+INCBIN(fm_hb, "assets/fonds-menus/homebrews.jpg")
+INCBIN(fm_param, "assets/fonds-menus/parametres.jpg")
+INCBIN(fm_x360, "assets/fonds-menus/xbox360.jpg")
+INCBIN(fm_nx, "assets/fonds-menus/switch.jpg")
+INCBIN(fm_nx2, "assets/fonds-menus/switch2.jpg")
+INCBIN(fm_pay, "assets/fonds-menus/payloads.jpg")
+INCBIN(fm_mod, "assets/fonds-menus/mods.jpg")
+/* icones des sections (pack « Launcher5 », recopie a chaque version ; les packs perso sont dans d'autres dossiers) */
+INCBIN(ico_alimentation, "assets/icones/alimentation.png")
+INCBIN(ico_dossiers, "assets/icones/dossiers.png")
+INCBIN(ico_emulateurs, "assets/icones/emulateurs.png")
+INCBIN(ico_favoris, "assets/icones/favoris.png")
+INCBIN(ico_fichiers, "assets/icones/fichiers.png")
+INCBIN(ico_homebrews, "assets/icones/homebrews.png")
+INCBIN(ico_medias, "assets/icones/medias.png")
+INCBIN(ico_mise_a_jour, "assets/icones/mise-a-jour.png")
+INCBIN(ico_mods, "assets/icones/mods.png")
+INCBIN(ico_payloads, "assets/icones/payloads.png")
+INCBIN(ico_plus_joues, "assets/icones/plus-joues.png")
+INCBIN(ico_ps2, "assets/icones/ps2.png")
+INCBIN(ico_ps4, "assets/icones/ps4.png")
+INCBIN(ico_ps5, "assets/icones/ps5.png")
+INCBIN(ico_recents, "assets/icones/recents.png")
+INCBIN(ico_retro, "assets/icones/retro.png")
+INCBIN(ico_switch, "assets/icones/switch.png")
+INCBIN(ico_switch2, "assets/icones/switch2.png")
+INCBIN(ico_systeme, "assets/icones/systeme.png")
+INCBIN(ico_themes, "assets/icones/themes.png")
+INCBIN(ico_wii, "assets/icones/wii.png")
+INCBIN(ico_wiiu, "assets/icones/wiiu.png")
+INCBIN(ico_3ds, "assets/icones/3ds.png")
+INCBIN(ico_xbox360, "assets/icones/xbox360.png")
 /* musique d'ambiance fournie (libre de droits) */
-INCBIN(music1, "assets/musique/phonk-menu.mp3")
+
 #ifdef L5_HAVE_GPU
 /* interface dessinee par la carte graphique : une vraie application, installee sous l'identifiant
    de la tuile Launcher5 (une seule tuile sur l'accueil). LNCH00006 : ancienne tuile GPU, retiree. */
@@ -142,6 +171,9 @@ int  sceAppInstUtilAppInstallAll(void *);
 int  sceAppInstUtilAppUnInstall(const char *title_id);
 int  sceKernelSendNotificationRequest(int, void *, size_t, int);
 int  sceSystemServiceGetAppTitleId(int app_id, char *title_id);
+int  sceSystemServiceRequestPowerOff(void);
+int  sceSystemServiceRequestReboot(void);
+int  sceSystemStateMgrEnterStandby(void);
 int  sceSystemServiceParamGetInt(int id, int *value);
 
 static void logf(const char *fmt, ...) {
@@ -175,31 +207,14 @@ static void notify(const char *msg) {
 
 static int write_file(const char *path, const uint8_t *data, size_t size, int mode);
 
-/* Fonds d'ecran fournis : poses dans fonds/ s'ils manquent (jamais d'ecrasement) */
+/* Images fournies (boitiers, icones, fonds des menus de console) : posees ou remises a jour */
 static void install_wallpapers(void) {
-  static const struct { const char *name; const uint8_t *start, *end; } W[] = {
-  { "launcher5-01.jpg", wall1, wall1_end },
-  { "launcher5-02.jpg", wall2, wall2_end },
-  { "launcher5-03.jpg", wall3, wall3_end },
-  { "launcher5-04.jpg", wall4, wall4_end },
-  { "launcher5-05.jpg", wall5, wall5_end },
-  { "launcher5-06.jpg", wall6, wall6_end },
-  { "launcher5-07.jpg", wall7, wall7_end },
-  { "launcher5-crane.jpg", wall8, wall8_end },
-  { "launcher5.jpg", wall9, wall9_end }
-  };
   char path[256];
   struct stat st;
-  mkdir(DATA_DIR "/fonds", 0755);
-  for (size_t i = 0; i < sizeof W / sizeof W[0]; i++) {
-    snprintf(path, sizeof path, DATA_DIR "/fonds/%s", W[i].name);
-    if (stat(path, &st) && write_file(path, W[i].start, (size_t)(W[i].end - W[i].start), 0644))
-      logf("fond d'ecran non installe : %s", W[i].name);
-  }
-  mkdir(DATA_DIR "/boitiers", 0755);             /* les images deja la (perso) sont gardees */
-  if (stat(DATA_DIR "/boitiers/ps5.png", &st) && write_file(DATA_DIR "/boitiers/ps5.png", case_ps5, (size_t)(case_ps5_end - case_ps5), 0644))
+  mkdir(DATA_DIR "/boitiers", 0755);             /* les images deja la (perso) sont gardees ; l'ancien boitier PS5/PS4 fourni est remplace */
+  if ((stat(DATA_DIR "/boitiers/ps5.png", &st) || st.st_size == 88545) && write_file(DATA_DIR "/boitiers/ps5.png", case_ps5, (size_t)(case_ps5_end - case_ps5), 0644))
     logf("boitier ps5 non installe");
-  if (stat(DATA_DIR "/boitiers/ps4.png", &st) && write_file(DATA_DIR "/boitiers/ps4.png", case_ps4, (size_t)(case_ps4_end - case_ps4), 0644))
+  if ((stat(DATA_DIR "/boitiers/ps4.png", &st) || st.st_size == 86320) && write_file(DATA_DIR "/boitiers/ps4.png", case_ps4, (size_t)(case_ps4_end - case_ps4), 0644))
     logf("boitier ps4 non installe");
   if (stat(DATA_DIR "/boitiers/switch.png", &st) && write_file(DATA_DIR "/boitiers/switch.png", case_nx, (size_t)(case_nx_end - case_nx), 0644))
     logf("boitier switch non installe");
@@ -211,9 +226,70 @@ static void install_wallpapers(void) {
     logf("boitier wii non installe");
   if (stat(DATA_DIR "/boitiers/xbox360.png", &st) && write_file(DATA_DIR "/boitiers/xbox360.png", case_x360, (size_t)(case_x360_end - case_x360), 0644))
     logf("boitier xbox 360 non installe");
-  mkdir(DATA_DIR "/musique", 0755);              /* musique fournie : posee si elle manque */
-  if (stat(DATA_DIR "/musique/phonk-menu.mp3", &st) && write_file(DATA_DIR "/musique/phonk-menu.mp3", music1, (size_t)(music1_end - music1), 0644))
-    logf("musique non installee");
+  if (stat(DATA_DIR "/boitiers/homebrew.png", &st) && write_file(DATA_DIR "/boitiers/homebrew.png", case_hb, (size_t)(case_hb_end - case_hb), 0644))
+    logf("boitier homebrew non installe");
+  {                                              /* pack d'icones de Launcher5 : remis a jour s'il a change */
+    static const struct { const char *name; const unsigned char *start, *end; } IC[] = {
+      { "alimentation", ico_alimentation, ico_alimentation_end },
+      { "dossiers", ico_dossiers, ico_dossiers_end },
+      { "emulateurs", ico_emulateurs, ico_emulateurs_end },
+      { "favoris", ico_favoris, ico_favoris_end },
+      { "fichiers", ico_fichiers, ico_fichiers_end },
+      { "homebrews", ico_homebrews, ico_homebrews_end },
+      { "medias", ico_medias, ico_medias_end },
+      { "mise-a-jour", ico_mise_a_jour, ico_mise_a_jour_end },
+      { "mods", ico_mods, ico_mods_end },
+      { "payloads", ico_payloads, ico_payloads_end },
+      { "plus-joues", ico_plus_joues, ico_plus_joues_end },
+      { "ps2", ico_ps2, ico_ps2_end },
+      { "ps4", ico_ps4, ico_ps4_end },
+      { "ps5", ico_ps5, ico_ps5_end },
+      { "recents", ico_recents, ico_recents_end },
+      { "retro", ico_retro, ico_retro_end },
+      { "switch", ico_switch, ico_switch_end },
+      { "switch2", ico_switch2, ico_switch2_end },
+      { "systeme", ico_systeme, ico_systeme_end },
+      { "themes", ico_themes, ico_themes_end },
+      { "wii", ico_wii, ico_wii_end },
+      { "wiiu", ico_wiiu, ico_wiiu_end },
+      { "3ds", ico_3ds, ico_3ds_end },
+      { "xbox360", ico_xbox360, ico_xbox360_end },
+    };
+    mkdir(DATA_DIR "/icones", 0755);
+    mkdir(DATA_DIR "/icones/Launcher5", 0755);
+    for (size_t i = 0; i < sizeof IC / sizeof IC[0]; i++) {
+      size_t n = (size_t)(IC[i].end - IC[i].start);
+      snprintf(path, sizeof path, DATA_DIR "/icones/Launcher5/%s.png", IC[i].name);
+      if ((stat(path, &st) || (size_t)st.st_size != n) && write_file(path, IC[i].start, n, 0644))
+        logf("icone non installee : %s", IC[i].name);
+    }
+  }
+  {                                              /* fonds des menus de console : recopies s'ils changent */
+    static const struct { const char *name; const uint8_t *start, *end; } FM[] = {
+      { "ps5", fm_ps5, fm_ps5_end },
+      { "ps4", fm_ps4, fm_ps4_end },
+      { "ps2", fm_ps2, fm_ps2_end },
+      { "wii", fm_wii, fm_wii_end },
+      { "wiiu", fm_wiiu, fm_wiiu_end },
+      { "3ds", fm_3ds, fm_3ds_end },
+      { "homebrews", fm_hb, fm_hb_end },
+      { "parametres", fm_param, fm_param_end },
+      { "xbox360", fm_x360, fm_x360_end },
+      { "switch", fm_nx, fm_nx_end },
+      { "switch2", fm_nx2, fm_nx2_end },
+      { "payloads", fm_pay, fm_pay_end },
+      { "mods", fm_mod, fm_mod_end },
+    };
+    mkdir(DATA_DIR "/fonds-menus", 0755);
+    for (size_t i = 0; i < sizeof FM / sizeof FM[0]; i++) {
+      size_t n = (size_t)(FM[i].end - FM[i].start);
+      snprintf(path, sizeof path, DATA_DIR "/fonds-menus/%s.jpg", FM[i].name);
+      if ((stat(path, &st) || (size_t)st.st_size != n) && write_file(path, FM[i].start, n, 0644))
+        logf("fond de menu non installe : %s", FM[i].name);
+    }
+  }
+  mkdir(DATA_DIR "/musique", 0755);              /* la musique de l'utilisateur, s'il en ajoute */
+  mkdir(DATA_DIR "/mes-fonds", 0755);            /* ses images de fond */
   remove(DATA_DIR "/sons/demarrage-techno.mp3");  /* son retire en 2.1.2 */
   rmdir(DATA_DIR "/sons");
 }
@@ -996,6 +1072,16 @@ static int launch_switch(const char *eden_id, char *rom) {
   return launch_title_args(eden_id, argv);
 }
 
+/* Jeu Wii U, 3DS ou DS : PS5-ECAM demarre directement le jeu donne par « --rom » et se ferme
+   quand on le quitte (« --exit-after-game ») : on revient alors au launcher. */
+static int launch_ecam(const char *emu_id, char *rom) {
+  struct stat st;
+  if (stat(rom, &st)) { logf("jeu introuvable : %s", rom); return -1; }
+  char *argv[] = { "--rom", rom, "--exit-after-game", NULL };
+  logf("jeu Wii U / 3DS / DS avec %s : %s", emu_id, rom);
+  return launch_title_args(emu_id, argv);
+}
+
 /* Jeu PS2 : PS5SX2 (GPL) demarre directement le jeu nomme dans logs/disc-launch.txt (lu puis
    efface a son demarrage). Son reglage « flags/menuclose » le fait se fermer quand on quitte le
    jeu (L1 + R1 + pave tactile) au lieu d'ouvrir sa liste : on revient alors au launcher. Il est
@@ -1111,59 +1197,6 @@ static int x360_back(void) {
   return back;
 }
 
-/* Lance un ELF comme un vrai payload (processus a part, comme le fait l'elfldr du
-   port 9021), avec l'elfldr integre. « --spawned » dit a la nouvelle version
-   qu'elle a ete lancee correctement. */
-static pid_t spawn_elf(const char *path, const char *arg) {
-  FILE *f = fopen(path, "rb");
-  if (!f) return -1;
-  fseek(f, 0, SEEK_END);
-  long n = ftell(f);
-  fseek(f, 0, SEEK_SET);
-  uint8_t *buf = n > 0 ? malloc((size_t)n) : NULL;
-  size_t got = buf ? fread(buf, 1, (size_t)n, f) : 0;
-  fclose(f);
-  if (!buf || got != (size_t)n) { free(buf); return -1; }
-  char *av[] = { (char *)path, (char *)arg, NULL };
-  char *ev[] = { NULL };
-  pid_t p = elfldr_spawn(DATA_DIR, -1, buf, av, ev);
-  free(buf);
-  logf("payload lance : %s %s (pid %d)", path, arg, p);
-  return p < 0 ? -1 : p;
-}
-
-static int spawn_payload(const char *path) { return spawn_elf(path, "--spawned") < 0 ? -1 : 0; }
-
-/* envoie un ELF au chargeur de la console (port 9021) */
-static int send_to_loader(const char *path) {
-  FILE *f = fopen(path, "rb");
-  if (!f) return -1;
-  int fd = socket(AF_INET, SOCK_STREAM, 0);
-  struct sockaddr_in a;
-  memset(&a, 0, sizeof a);
-  a.sin_family = AF_INET;
-  a.sin_port = htons(9021);
-  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a)) {
-    if (fd >= 0) close(fd);
-    fclose(f);
-    logf("chargeur ELF (port 9021) injoignable");
-    return -1;
-  }
-  char buf[65536];
-  size_t n;
-  int ok = 1;
-  while (ok && (n = fread(buf, 1, sizeof buf, f)) > 0)
-    for (size_t o = 0; o < n;) {
-      ssize_t w = send(fd, buf + o, n - o, 0);
-      if (w <= 0) { ok = 0; break; }
-      o += (size_t)w;
-    }
-  fclose(f);
-  close(fd);
-  return ok ? 0 : -1;
-}
-
 static int read_request(char *type, char *value, char *cwd, size_t n) {
   FILE *f = fopen(REQUEST_PATH, "r");
   if (!f) return -1;
@@ -1225,87 +1258,6 @@ static void close_disc_player(void) {
   else logf("lecteur de disques : ferme");
 }
 
-/* ------------------------------------------------------------------ */
-/* Envoi sur : les payloads qui touchent au noyau (kstuff, HEN, hyper-  */
-/* viseur…) partent d'ici, sans application detournee au premier plan   */
-/* (comme avec un gestionnaire de payloads en arriere-plan).            */
-/* ------------------------------------------------------------------ */
-static int safe_send(const char *path, int settle) {
-  const char *name = strrchr(path, '/');
-  name = name ? name + 1 : path;
-  /* le chargeur ELF peut mettre quelques secondes a ecouter : on reessaie l'envoi lui-meme
-     (jamais de connexion vide, que le chargeur prendrait pour un payload) */
-  int rc = -1;
-  for (int i = 0; i < 40 && rc; i++) {
-    rc = send_to_loader(path);
-    if (rc) usleep(500 * 1000);
-  }
-  char msg[200];
-  snprintf(msg, sizeof msg, tr(rc ? "Launcher5 : %s n'a pas pu être envoyé" : "Launcher5 : %s envoyé"), name);
-  notify(msg);
-  logf("envoi sur : %s %s", path, rc ? "en echec" : "envoye");
-  if (!rc) sleep(settle);                        /* le payload s'installe avant la suite */
-  return rc;
-}
-
-/* Liste « Au demarrage » (autostart.json, ecrite par l'interface) : une fois par allumage,
-   seulement si Launcher5 fait partie de la chaine de demarrage. */
-static int find_payload(const char *dir, const char *want, size_t wl, int depth, char *out, size_t n) {
-  DIR *d = opendir(dir);
-  if (!d) return -1;
-  struct dirent *e;
-  int found = -1;
-  while (found && (e = readdir(d))) {
-    if (e->d_name[0] == '.') continue;
-    char p[768];
-    snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-    struct stat st;
-    if (stat(p, &st)) continue;
-    if (S_ISDIR(st.st_mode)) { if (depth > 0) found = find_payload(p, want, wl, depth - 1, out, n); continue; }
-    /* l'interface garde les 35 premiers caracteres du nom : prefixe si le nom est coupe */
-    if ((wl < 35 && !strcmp(e->d_name, want)) || (wl >= 35 && !strncmp(e->d_name, want, wl))) {
-      snprintf(out, n, "%s", p);
-      found = 0;
-    }
-  }
-  closedir(d);
-  return found;
-}
-
-/* kstuff deja actif ? Le test de kstuff lui-meme : l'appel noyau 0xffffffff00000027, passe
-   par la passerelle de getpid (libkernel), repond 0 seulement si kstuff est charge.
-   1 : charge, 0 : absent, -1 : test impossible. */
-void *l5_kek_gate;
-__asm__(".text\n.globl l5_kekcall\nl5_kekcall:\n  mov 8(%rsp), %rax\n  jmp *l5_kek_gate(%rip)\n");
-uint64_t l5_kekcall(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t nr);
-
-static int kstuff_test(void) {
-  intptr_t g = kernel_dynlib_dlsym(-1, 0x1, "getpid");
-  if (!g) g = kernel_dynlib_dlsym(-1, 0x2001, "getpid");
-  if (!g) return -1;
-  l5_kek_gate = (void *)(g + 7);
-  return l5_kekcall(0, 0, 0, 0, 0, 0, 0xffffffff00000027ULL) == 0;
-}
-
-static int kstuff_loaded(void) {
-  int on = kstuff_test();
-  logf("kstuff : %s", on > 0 ? "deja actif" : on ? "test impossible" : "pas encore charge");
-  return on;
-}
-
-/* apres l'envoi de kstuff : on attend qu'il reponde (15 s au plus) au lieu d'un delai fixe */
-static void kstuff_wait(void) {
-  sleep(2);                                      /* on le laisse s'installer avant de lui parler */
-  for (int i = 4; i < 30; i++) {
-    int on = kstuff_test();
-    if (on > 0) { logf("kstuff : pret en %d.%d s", i / 2, i % 2 ? 5 : 0); sleep(1); return; }
-    if (on < 0) break;
-    usleep(500 * 1000);
-  }
-  logf("kstuff : pas de reponse, delai fixe");
-  sleep(5);
-}
-
 /* Dossier de l'autoloader reellement lu au demarrage, dans l'ordre des autoloaders (Y2JB,
    WebKit, BD-JB) : cle USB d'abord, puis /data ; dans chacun, un dossier propre a une
    application (ps5_autoloader_PPSA01650…) avant ps5_autoloader. Le premier qui contient un
@@ -1334,6 +1286,49 @@ static void al_find(const char *root, char *out, size_t n) {
   snprintf(out, n, "%s/data/ps5_autoloader", root);
 }
 
+/* autoload.txt ecrit par une ancienne version de Launcher5 : il empeche Payload Manager de
+   demarrer avec la console. Si Payload Manager est installe, on remet l'ancien fichier
+   (sauvegarde) ou, s'il ne contient que nos lignes (elfldr, Launcher5), on le retire.
+   Seulement dans /data : une cle USB n'est jamais touchee. */
+static int al_word(const char *l, const char *w) {
+  while (*l == ' ' || *l == '\t') l++;
+  size_t n = strlen(w);
+  return !strncasecmp(l, w, n) && (l[n] == 0 || l[n] == '\r' || l[n] == '\n' || l[n] == ' ');
+}
+static void autoload_cleanup(void) {
+  struct stat st;
+  if (stat("/data/pldmgr", &st)) return;         /* sans Payload Manager : rien a changer */
+  char found[512], dirs[2][512];
+  al_find("", found, sizeof found);
+  snprintf(dirs[0], sizeof dirs[0], "/data/ps5_autoloader");
+  snprintf(dirs[1], sizeof dirs[1], "%s", found);
+  for (int i = 0; i < 2; i++) {
+    if (strncmp(dirs[i], "/data/", 6) || (i && !strcmp(dirs[1], dirs[0]))) continue;
+    char al[600], bak[620], p[620], l[512];
+    snprintf(al, sizeof al, "%s/autoload.txt", dirs[i]);
+    snprintf(bak, sizeof bak, "%s/autoload.txt.l5bak", dirs[i]);
+    FILE *f = fopen(al, "r");
+    if (!f) continue;
+    int ours = 0, other = 0;
+    while (fgets(l, sizeof l, f)) {
+      const char *t = l;
+      while (*t == ' ' || *t == '\t') t++;
+      if (!*t || *t == '#' || *t == '!' || *t == '\r' || *t == '\n') continue;
+      if (al_word(t, "launcher5.elf")) ours = 1;
+      else if (!al_word(t, "elfldr.elf")) other = 1;
+    }
+    fclose(f);
+    if (!ours) continue;
+    if (!stat(bak, &st)) { if (!copy_file(bak, al)) remove(bak); }
+    else if (!other) { remove(al); snprintf(p, sizeof p, "%s/elfldr.elf", dirs[i]); remove(p); }
+    else continue;                               /* fichier de l'utilisateur sans sauvegarde : on n'y touche pas */
+    snprintf(p, sizeof p, "%s/launcher5.elf", dirs[i]);
+    remove(p);
+    logf("autoload : retire de %s, Payload Manager demarrera avec la console", dirs[i]);
+    notify("Launcher5 : autoload.txt retiré, Payload Manager démarrera au prochain allumage");
+  }
+}
+
 static FILE *open_autoload(void) {
   char dir[512], p[600];
   al_find("", dir, sizeof dir);
@@ -1354,193 +1349,6 @@ static int in_boot_chain(void) {
   }
   if (f) fclose(f);
   return on;
-}
-
-/* nom de famille d'un payload : les lettres du debut du nom de fichier, en minuscules
-   (« ShadowMountPlus_1.7.elf » -> shadowmountplus, « kstuff-lite.elf » -> kstuff) */
-static void payload_key(const char *path, char *k, size_t n) {
-  const char *b = strrchr(path, '/');
-  b = b ? b + 1 : path;
-  while (*b == ' ' || *b == '\t') b++;
-  size_t i = 0;
-  for (; isalpha((unsigned char)b[i]) && i + 1 < n; i++) k[i] = (char)tolower((unsigned char)b[i]);
-  k[i] = 0;
-}
-
-/* deja lance par autoload.txt (les payloads de l'utilisateur gardes avant Launcher5) ? */
-/* meme payload sous un autre nom (shadowmount / shadowmountplus, ftpsrv / ftpsrvdrakmor),
-   ou meme role : un seul monteur de jeux a la fois (ShadowMount, Kraken) */
-static int same_family(const char *a, const char *b) {
-  static const char *const MOUNTERS[] = { "shadowmount", "kraken" };
-  int ma = 0, mb = 0;
-  for (size_t i = 0; i < sizeof MOUNTERS / sizeof MOUNTERS[0]; i++) {
-    size_t l = strlen(MOUNTERS[i]);
-    if (!strncmp(a, MOUNTERS[i], l)) ma = 1;
-    if (!strncmp(b, MOUNTERS[i], l)) mb = 1;
-  }
-  if (ma && mb) return 1;
-  size_t la = strlen(a), lb = strlen(b), m = la < lb ? la : lb;
-  return m >= 4 && !strncmp(a, b, m);
-}
-
-static int in_autoload(const char *key) {
-  FILE *f = open_autoload();
-  if (!f) return 0;
-  char l[512], k[64];
-  int found = 0;
-  while (!found && fgets(l, sizeof l, f)) {
-    const char *t = l;
-    while (*t == ' ' || *t == '\t') t++;
-    if (!*t || *t == '#' || *t == '!' || *t == '\r' || *t == '\n') continue;
-    payload_key(t, k, sizeof k);
-    found = k[0] && same_family(k, key);
-  }
-  fclose(f);
-  return found;
-}
-
-/* Payloads exclus : exploits de l'hyperviseur qui demandent le mode repos (byepervisor,
-   HyperHEN, chargeur Linux). Ils n'ont rien a faire dans un launcher, ni au demarrage. */
-static int payload_excluded(const char *name) {
-  static const char *const K[] = { "byepervisor", "hyperhen", "linuxloader", "ps5linux" };
-  char n[256];
-  size_t k = 0;
-  for (const char *p = name ? name : ""; *p && k + 1 < sizeof n; p++)
-    if (isalnum((unsigned char)*p)) n[k++] = (char)tolower((unsigned char)*p);
-  n[k] = 0;
-  for (size_t i = 0; i < sizeof K / sizeof K[0]; i++) if (strstr(n, K[i])) return 1;
-  return 0;
-}
-
-/* un payload de la liste a ne pas envoyer : incompatible, ou deja la (OnionHEN, autoload.txt, kstuff actif) */
-static int boot_skip(const char *path, int onion, int *ks) {
-  char low[768], key[64];
-  size_t k = 0;
-  for (; path[k] && k + 1 < sizeof low; k++) low[k] = (char)tolower((unsigned char)path[k]);
-  low[k] = 0;
-  const char *base = strrchr(path, '/');
-  if (payload_excluded(base ? base + 1 : path)) { logf("demarrage : %s demande le mode repos, jamais envoye", path); return 1; }
-  if (onion && strstr(low, "onion")) { logf("demarrage : OnionHEN tourne deja, pas renvoye"); return 1; }
-  payload_key(path, key, sizeof key);
-  if (key[0] && in_autoload(key)) { logf("demarrage : %s deja lance par autoload.txt, pas renvoye", path); return 1; }
-  if (strstr(low, "kstuff")) {                   /* jamais deux kstuff (la console plante) */
-    if (*ks == -2) *ks = kstuff_loaded();
-    if (*ks > 0) { logf("demarrage : kstuff deja actif, %s pas renvoye", path); return 1; }
-  }
-  return 0;
-}
-
-/* envoi d'un payload de la liste : kstuff, on attend qu'il soit pret ; un HEN (noyau, sans
-   test de fin) garde le delai long ; les autres (monteurs, serveurs) tournent en arriere-plan */
-static void boot_send(const char *path) {
-  char low[768];
-  size_t k = 0;
-  for (; path[k] && k + 1 < sizeof low; k++) low[k] = (char)tolower((unsigned char)path[k]);
-  low[k] = 0;
-  const char *b = strrchr(low, '/');
-  b = b ? b + 1 : low;
-  int is_kstuff = strstr(b, "kstuff") != NULL, is_hen = strstr(b, "hen") != NULL;
-  if (safe_send(path, is_kstuff ? 0 : is_hen ? 10 : 2)) return;
-  if (is_kstuff) kstuff_wait();
-}
-
-/* Une fois par allumage. Lance par la chaine de demarrage : la liste part. Premier lancement
-   ou lancement a la main : seulement si kstuff n'est pas encore charge (sinon l'utilisateur
-   a deja sa propre chaine, on n'y touche pas). Renvoie le nombre envoye. */
-static int boot_list(int first) {
-  const char *marker = "/system_tmp/launcher5_boot_list";
-  struct stat st;
-  int strict = first || !in_boot_chain();
-  int ks = strict ? kstuff_loaded() : -2;        /* etat de kstuff, teste au besoin */
-  if (!stat(marker, &st)) { logf("demarrage : liste deja envoyee depuis l'allumage"); return 0; }
-  FILE *f = fopen(DATA_DIR "/autostart.json", "r");
-  if (!f) return 0;
-  char json[8192];
-  size_t n = fread(json, 1, sizeof json - 1, f);
-  fclose(f);
-  json[n] = 0;
-  if (strict && ks != 0) {
-    logf("%s : kstuff %s, liste non envoyee", first ? "premier lancement" : "lance a la main", ks > 0 ? "deja actif" : "non verifiable");
-    return 0;
-  }
-  FILE *m = fopen(marker, "w");                  /* une fois par allumage, meme si un envoi plante */
-  if (!m) { logf("demarrage : marqueur impossible dans /system_tmp, liste non envoyee"); return 0; }
-  fputs("done\n", m);
-  fclose(m);
-  int onion = !stat("/system_tmp/onionhen", &st);
-  int sent = 0;
-  /* fichiers ecrits par l'interface (« paths ») : la version a jour de chaque payload */
-  char *paths = strstr(json, "\"paths\"");
-  if (paths) {
-    char *end = strchr(paths, ']');
-    for (char *p = strstr(paths, "\"/data/"); p && (!end || p < end); p = strstr(p + 1, "\"/data/")) {
-      char path[768];
-      size_t k = 0;
-      for (char *q = p + 1; *q && *q != '"' && k + 1 < sizeof path; q++) path[k++] = *q;
-      path[k] = 0;
-      if (stat(path, &st)) { logf("demarrage : %s introuvable", path); continue; }
-      if (boot_skip(path, onion, &ks)) continue;
-      if (!sent++) logf("demarrage : envoi de la liste avant l'interface");
-      boot_send(path);
-    }
-    return sent;
-  }
-  for (char *p = strstr(json, "\"elf:"); p; p = strstr(p + 1, "\"elf:")) {
-    char want[64];
-    size_t k = 0;
-    for (char *q = p + 5; *q && *q != '"' && k + 1 < sizeof want; q++) want[k++] = *q;
-    want[k] = 0;
-    if (!k) continue;
-    static const char *const DIRS[][2] = { { "/data/payloads", "1" }, { "/data/pldmgr/payloads", "3" },
-                                           { "/data/etaHEN/payloads", "1" }, { "/data/ps5_autoloader", "0" } };
-    char path[768];
-    int ok = -1;
-    for (size_t d = 0; d < 4 && ok; d++) ok = find_payload(DIRS[d][0], want, k, DIRS[d][1][0] - '0', path, sizeof path);
-    if (ok) { logf("demarrage : %s introuvable", want); continue; }
-    if (boot_skip(path, onion, &ks)) continue;
-    if (!sent++) logf("demarrage : envoi de la liste avant l'interface");
-    boot_send(path);
-  }
-  return sent;
-}
-
-/* Premier lancement : l'interface, lancee sans ecran (« --prepare »), telecharge kstuff-ng,
-   ShadowMountPlus et prepare la liste « Au demarrage ». 1 : liste prete. */
-#define STARTER_DONE DATA_DIR "/cache/starter_done"
-#define STARTER_STATUS DATA_DIR "/cache/starter_status"
-#define STARTER_NOTE DATA_DIR "/cache/starter_note"
-static pid_t spawn_elf(const char *path, const char *arg);
-
-static int read_word(const char *path, char *out, size_t n) {
-  FILE *f = fopen(path, "r");
-  out[0] = 0;
-  if (!f) return -1;
-  if (!fgets(out, (int)n, f)) out[0] = 0;
-  fclose(f);
-  out[strcspn(out, "\r\n")] = 0;
-  return 0;
-}
-
-static void write_word(const char *path, const char *w) {
-  FILE *f = fopen(path, "w");
-  if (f) { fprintf(f, "%s\n", w); fclose(f); }
-}
-
-static int starter_setup(char *status, size_t sn) {
-  struct stat st;
-  char w[16];
-  status[0] = 0;
-  if (!read_word(STARTER_DONE, w, sizeof w) && atoi(w) >= 2) return 0;   /* 2 : kstuff-ng en place */
-  notify("Launcher5 : préparation de la console (kstuff, ShadowMount)…");
-  remove(STARTER_STATUS);
-  pid_t p = spawn_elf(UI_PATH, "--prepare");
-  if (p < 0) { logf("premier lancement : preparation impossible"); return 0; }
-  for (int i = 0; i < 1800 && stat(STARTER_STATUS, &st); i++) usleep(100 * 1000);   /* 3 min max */
-  read_word(STARTER_STATUS, status, sn);
-  remove(STARTER_STATUS);
-  logf("premier lancement : preparation %s", status[0] ? status : "sans reponse");
-  if (!status[0] && alive(p)) kill(p, SIGKILL);
-  return !strcmp(status, "ok") || !strcmp(status, "partial");
 }
 
 static time_t t_start;                           /* mesure du temps d'ouverture */
@@ -1606,16 +1414,9 @@ static pid_t start_ui(void) {
 
 
 /* ------------------------------------------------------------------ */
-/* Launcher5 Xplorer : copies, deplacements et suppressions entre les   */
-/* stockages, faits ici (le bootstrap continue meme si l'ecran se ferme */
-/* ou qu'un jeu est lance). Demande : fichier xjob (operation, source,  */
-/* destination). Progression : cache/xprog. Annulation : cache/xcancel. */
+/* Dossiers lus pour l'interface GPU et effacement (desinstallation)   */
 /* ------------------------------------------------------------------ */
-#define XJOB    DATA_DIR "/xjob"
-#define XPROG   DATA_DIR "/cache/xprog"
-#define XCANCEL DATA_DIR "/cache/xcancel"
-
-/* Launcher5 public : seulement les stockages des jeux, jamais le systeme, jamais « .. » */
+/* seulement les stockages des jeux, jamais le systeme, jamais « .. » */
 static int xp_allowed(const char *p) {
   static const char *const ROOTS[] = { "/data/", "/mnt/usb", "/mnt/ext", "/user/data/" };
   if (!p || p[0] != '/' || strstr(p, "/../") || strstr(p, "/./") || strstr(p, "//")) return 0;
@@ -1625,37 +1426,7 @@ static int xp_allowed(const char *p) {
     if (!strncmp(p, ROOTS[i], strlen(ROOTS[i]))) return 1;
   return 0;
 }
-static int xp_protected(const char *p) { (void)p; return 0; }   /* deja limite par xp_allowed */
-/* chemin reel (liens symboliques suivis) aussi dans un stockage autorise : un lien pose dans
-   /data ne doit pas ouvrir le reste du disque */
-static int xp_real_ok(const char *p) {
-  char rp[1024];
-  if (!realpath(p, rp)) return 0;
-  size_t l = strlen(rp);
-  if (l + 2 > sizeof rp) return 0;
-  rp[l] = '/'; rp[l + 1] = 0;                    /* « /data » -> « /data/ » : la racine du stockage compte */
-  return xp_allowed(rp);
-}
-/* racine d'un stockage (/data, /mnt/usb0, /mnt/ext1...) : on ne la supprime jamais */
-static int xp_is_root(const char *p) {
-  if (!strcmp(p, "/data") || !strcmp(p, "/user/data")) return 1;
-  if (!strncmp(p, "/mnt/", 5) && !strchr(p + 5, '/')) return 1;
-  return 0;
-}
 
-static struct { long long done, total; time_t t0; char file[256]; int files; } XP;
-static time_t xp_last;
-static void xp_write(const char *state) {
-  char tmp[] = XPROG ".tmp";
-  FILE *f = fopen(tmp, "w");
-  if (!f) return;
-  long sec = (long)(time(NULL) - XP.t0);
-  long long speed = sec > 0 ? XP.done / sec : 0;
-  fprintf(f, "%s\n%lld\n%lld\n%lld\n%d\n%s\n", state, XP.done, XP.total, speed, XP.files, XP.file);
-  fclose(f);
-  rename(tmp, XPROG);
-}
-static int xp_cancelled(void) { struct stat st; return !stat(XCANCEL, &st); }
 
 static long long xp_size(const char *p, int *files) {        /* taille totale (dossier : recursif) */
   struct stat st;
@@ -1672,52 +1443,6 @@ static long long xp_size(const char *p, int *files) {        /* taille totale (d
   }
   if (d) closedir(d);
   return t;
-}
-
-static int xp_copy_file(const char *src, const char *dst, mode_t mode) {
-  int in = open(src, O_RDONLY), out = in < 0 ? -1 : open(dst, O_WRONLY | O_CREAT | O_TRUNC, mode & 0777);
-  if (in < 0 || out < 0) { if (in >= 0) close(in); return -1; }
-  static char *buf;
-  if (!buf) buf = malloc(4 << 20);
-  int rc = buf ? 0 : -1;
-  snprintf(XP.file, sizeof XP.file, "%s", strrchr(src, '/') ? strrchr(src, '/') + 1 : src);
-  while (!rc) {
-    ssize_t n = read(in, buf, 4 << 20);
-    if (n == 0) break;
-    if (n < 0) { rc = -1; break; }
-    for (ssize_t w = 0; w < n;) {
-      ssize_t k = write(out, buf + w, n - w);
-      if (k <= 0) { rc = -1; break; }        /* disque plein ou retire */
-      w += k;
-    }
-    XP.done += n;
-    if (time(NULL) != xp_last) { xp_last = time(NULL); xp_write("encours"); }
-    if (xp_cancelled()) rc = -2;
-  }
-  close(in);
-  if (close(out)) rc = rc ? rc : -1;
-  if (rc) remove(dst);                         /* pas de fichier a moitie copie */
-  return rc;
-}
-
-static int xp_copy(const char *src, const char *dst) {      /* 0, -1 erreur, -2 annule */
-  struct stat st;
-  if (lstat(src, &st)) return -1;
-  if (!S_ISDIR(st.st_mode)) { int r = xp_copy_file(src, dst, st.st_mode); if (!r) XP.files++; return r; }
-  if (mkdir(dst, 0777) && errno != EEXIST) return -1;
-  DIR *d = opendir(src);
-  if (!d) return -1;
-  struct dirent *e;
-  int rc = 0;
-  while (!rc && (e = readdir(d))) {
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-    char a[1024], b[1024];
-    snprintf(a, sizeof a, "%s/%s", src, e->d_name);
-    snprintf(b, sizeof b, "%s/%s", dst, e->d_name);
-    rc = xp_copy(a, b);
-  }
-  closedir(d);
-  return rc;
 }
 
 static int xp_delete(const char *p) {
@@ -1741,135 +1466,6 @@ static int xp_delete(const char *p) {
 }
 
 
-
-/* sauvegarde des reglages sur un disque USB (Parametres) : un disque branche, jamais un autre dossier */
-static void sv_prog(long long done, long long total, int files, const char *file) {
-  XP.done = done; XP.total = total; XP.files = files;
-  snprintf(XP.file, sizeof XP.file, "%s", file);
-  if (time(NULL) != xp_last || !done) { xp_last = time(NULL); xp_write("encours"); }
-}
-static void sv_run(int restore, const char *disk) {
-  memset(&XP, 0, sizeof XP);
-  XP.t0 = time(NULL);
-  const char *err = "";
-  char st[200];
-  int skipped = 0;
-  struct stat a, b;
-  if (strlen(disk) != 9 || (strncmp(disk, "/mnt/usb", 8) && strncmp(disk, "/mnt/ext", 8)) || disk[8] < '0' || disk[8] > '9' ||
-      stat(disk, &a) || stat("/mnt", &b) || a.st_dev == b.st_dev) {
-    xp_write("erreur:disque introuvable");
-    logf("sauvegarde : %s refuse", disk);
-    return;
-  }
-  logf("sauvegarde : %s %s", restore ? "restauration depuis" : "vers", disk);
-  xp_write("encours");
-  int rc = restore ? sauve_restore(DATA_DIR, disk, sv_prog, &err)
-                   : sauve_backup(DATA_DIR, disk, L5_VERSION, sv_prog, &skipped, &err);
-  if (rc) snprintf(st, sizeof st, "erreur:%s", err);
-  else snprintf(st, sizeof st, "fini:%d", skipped);
-  xp_write(st);
-  logf("sauvegarde : %s (%d fichiers, %lld octets, %ld s)", st, XP.files, XP.total, (long)(time(NULL) - XP.t0));
-}
-
-static void xp_run(const char *op, const char *src, const char *dst_dir) {
-  memset(&XP, 0, sizeof XP);
-  XP.t0 = time(NULL);
-  remove(XCANCEL);
-  const char *base = strrchr(src, '/') ? strrchr(src, '/') + 1 : src;
-  char dst[1024];
-  snprintf(dst, sizeof dst, "%s/%s", dst_dir, base);
-  struct stat st;
-  int modifies_src = strcmp(op, "copy") != 0;      /* deplacer ou supprimer touchent la source */
-  if (!xp_allowed(src) || (strcmp(op, "delete") && !xp_allowed(dst))) {
-    xp_write("erreur:emplacement non autorise"); logf("xplorer : refuse (%s %s)", op, src); return;
-  }
-  if ((modifies_src && (xp_is_root(src) || xp_protected(src))) || (strcmp(op, "delete") && xp_protected(dst))) {
-    xp_write("erreur:zone systeme protegee"); logf("xplorer : zone systeme refusee (%s %s)", op, src); return;
-  }
-  if (strcmp(op, "copy") && (!strcmp(src, DATA_DIR) || !strcmp(src, "/data/ps5_autoloader"))) {
-    xp_write("erreur:dossier du launcher protege"); return;   /* jamais le launcher lui-meme */
-  }
-  if (lstat(src, &st)) { xp_write("erreur:introuvable"); return; }
-  {                                              /* dossier parent reel de la source (un lien lui-meme reste supprimable) */
-    char par[1024];
-    snprintf(par, sizeof par, "%s", src);
-    char *sl = strrchr(par, '/');
-    if (sl && sl != par) *sl = 0;
-    if (!xp_real_ok(par) || (!S_ISLNK(st.st_mode) && !xp_real_ok(src))) {
-      xp_write("erreur:emplacement non autorise"); logf("xplorer : chemin reel refuse (%s %s)", op, src); return;
-    }
-  }
-  logf("xplorer : %s %s -> %s", op, src, strcmp(op, "delete") ? dst : "-");
-  if (!strcmp(op, "delete")) {
-    snprintf(XP.file, sizeof XP.file, "%s", base);
-    xp_write("encours");
-    xp_write(xp_delete(src) ? "erreur:suppression incomplete" : "fini");
-    return;
-  }
-  size_t sl = strlen(src);
-  if (!strncmp(dst, src, sl) && (dst[sl] == '/' || !dst[sl])) { xp_write("erreur:destination dans la source"); return; }
-  if (!lstat(dst, &st)) { xp_write("erreur:existe deja a destination"); return; }
-  {                                              /* dossier de destination cree au besoin */
-    char m[1024];
-    snprintf(m, sizeof m, "%s", dst_dir);
-    for (char *q = m + 1; *q; q++) if (*q == '/') { *q = 0; mkdir(m, 0777); *q = '/'; }
-    mkdir(m, 0777);
-  }
-  if (!xp_real_ok(dst_dir)) { xp_write("erreur:emplacement non autorise"); logf("xplorer : destination reelle refusee (%s)", dst_dir); return; }
-  if (!strcmp(op, "move") && !rename(src, dst)) { xp_write("fini"); return; }   /* meme disque : instantane */
-  int files = 0;
-  XP.total = xp_size(src, &files);
-  struct statvfs v;
-  if (!statvfs(dst_dir, &v) && (long long)v.f_bavail * (long long)v.f_frsize < XP.total) {
-    xp_write("erreur:pas assez de place"); return;
-  }
-  xp_write("encours");
-  int rc = xp_copy(src, dst);
-  if (rc == -2) { xp_delete(dst); xp_write("annule"); logf("xplorer : annule"); return; }
-  if (rc) { xp_delete(dst); xp_write("erreur:copie impossible (disque plein ou retire ?)"); logf("xplorer : echec de copie"); return; }
-  if (!strcmp(op, "move")) {
-    /* deplacement entre deux disques : l'original n'est supprime qu'apres verification de
-       la copie (meme taille totale, meme nombre de fichiers), puis on verifie qu'il a disparu */
-    int sf = 0, df = 0;
-    long long ss = xp_size(src, &sf), ds = xp_size(dst, &df);
-    if (ss != ds || sf != df) {
-      xp_delete(dst);
-      xp_write("erreur:copie incomplete, original garde");
-      logf("xplorer : verification echouee (%lld/%lld octets, %d/%d fichiers), original garde", ds, ss, df, sf);
-      return;
-    }
-    snprintf(XP.file, sizeof XP.file, "%s", base);
-    xp_write("suppression");
-    xp_delete(src);
-    if (!lstat(src, &st)) { usleep(500 * 1000); xp_delete(src); }   /* un second essai */
-    if (!lstat(src, &st)) {
-      int rf = 0;
-      long long rs = xp_size(src, &rf);
-      xp_write("erreur:copie faite, original pas entierement supprime");
-      logf("xplorer : original pas entierement supprime (%d fichiers, %lld octets restent)", rf, rs);
-      return;
-    }
-  }
-  xp_write("fini");
-  logf("xplorer : termine (%lld octets, %ld s)", XP.done, (long)(time(NULL) - XP.t0));
-}
-
-static void *xp_thread(void *u) {
-  (void)u;
-  for (;;) {
-    usleep(250 * 1000);
-    FILE *f = fopen(XJOB, "r");
-    if (!f) continue;
-    char op[32] = "", src[1024] = "", dst[1024] = "";
-    if (fgets(op, sizeof op, f) && fgets(src, sizeof src, f)) { if (!fgets(dst, sizeof dst, f)) dst[0] = 0; }
-    fclose(f);
-    remove(XJOB);
-    op[strcspn(op, "\r\n")] = 0; src[strcspn(src, "\r\n")] = 0; dst[strcspn(dst, "\r\n")] = 0;
-    if (!strcmp(op, "sauver") || !strcmp(op, "restaurer")) sv_run(op[0] == 'r', src);
-    else xp_run(op, src, dst);
-  }
-  return NULL;
-}
 
 
 
@@ -1957,6 +1553,7 @@ int main(int argc, char **argv) {
   }
   if (sceUserServiceInitialize(0)) { logf("UserService indisponible"); return EXIT_FAILURE; }
   if (elevate_self()) { notify("Launcher5 : droits insuffisants (jailbreak actif ?)"); return EXIT_FAILURE; }
+  autoload_cleanup();                            /* avant tout : Payload Manager doit pouvoir demarrer */
   /* Mise a jour lancee par la v2.5.1 / 2.5.2 : elle demarrait dans la tuile (application)
      au lieu d'un payload, et ne pouvait pas ouvrir l'interface. Dans ce cas on s'arrete
      tout de suite : ces versions renvoient alors le fichier au chargeur ELF. */
@@ -1970,9 +1567,8 @@ int main(int argc, char **argv) {
       logf("demarre dans la tuile : on laisse l'ancienne version relancer correctement");
       return EXIT_SUCCESS;
     }
-    /* Lance par la chaine de demarrage (plugin OnionHEN, autoloader) ou a la main (envoi au
-       chargeur ELF : « payload.elf », mise a jour : --spawned) ? Seule la chaine de
-       demarrage autorise l'envoi de la liste « Au demarrage » (sinon : double kstuff). */
+    /* Lance par la chaine de demarrage (Payload Manager, autoloader) ou a la main (envoi au
+       chargeur ELF : « payload.elf », mise a jour : --spawned) ? */
     const char *a0 = argc > 0 && argv[0] ? argv[0] : "";
     const char *base = strrchr(a0, '/');
     base = base ? base + 1 : a0;
@@ -2000,7 +1596,6 @@ int main(int argc, char **argv) {
   install_wallpapers();
   wii_start(DATA_DIR "/cache/wii.txt", logf);     /* jeux Wii : disques WBFS et fichiers */
   wii_unserve();                                 /* reste d'une partie interrompue */
-  { pthread_t t; if (!pthread_create(&t, NULL, xp_thread, NULL)) pthread_detach(t); }   /* Xplorer */
 #ifdef L5_HAVE_GPU
   if (after_update) {
     /* juste apres une mise a jour, la tuile de l'ancienne version peut etre encore ouverte : on
@@ -2023,19 +1618,7 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  close_disc_player();                           /* avant l'interface et les payloads au demarrage */
-  char status[16];
-  int first = starter_setup(status, sizeof status);   /* premier lancement : console prete a jouer */
-  /* juste apres une mise a jour, la tuile de l'ancienne version peut etre encore ouverte : un
-     payload noyau envoye maintenant ferait planter la console. La liste attend l'allumage. */
-  int sent = 0;
-  if (after_update) logf("mise a jour : la liste partira au prochain allumage");
-  else sent = boot_list(first);                  /* payloads au demarrage, sans interface ouverte */
-  if (status[0] && strcmp(status, "done")) {
-    if (!strcmp(status, "fail") || !status[0]) write_word(STARTER_NOTE, "fail");
-    else if (sent > 0) write_word(STARTER_NOTE, strcmp(status, "ok") ? "partial" : "sent");
-    else write_word(STARTER_NOTE, strcmp(status, "ok") ? "partial" : "next");
-  }
+  close_disc_player();                           /* avant l'interface */
   pid_t ui = start_ui();
   if (ui < 0) { notify("Launcher5 : impossible de lancer l'interface"); return EXIT_FAILURE; }
 
@@ -2065,19 +1648,10 @@ int main(int argc, char **argv) {
           logf("fermeture du launcher par le systeme : %d", app > 0 ? sceSystemServiceKillApp(app, -1, 0, 0) : -1);
           break;
         }
-        if (!strcmp(type, "elf")) {
-          /* mise a jour : la nouvelle version est lancee ici ; au demarrage elle arrete
-             ce bootstrap. Si elle ne prend pas la main, le chargeur ELF (port 9021) essaie. */
-          for (int i = 0; i < 30 && alive(ui); i++) usleep(100 * 1000);
-          if (alive(ui)) stop_ui(ui);
-          if (spawn_payload(value)) logf("mise a jour : lancement direct impossible");
-          else sleep(8);                              /* la nouvelle version nous arrete avant la fin */
-          logf("mise a jour : pas de relais, essai par le chargeur ELF");
-          if (!send_to_loader(value)) sleep(8);
-          logf("mise a jour impossible : on garde cette version");
-          notify("Launcher5 : la mise à jour n'a pas pu démarrer");
-          ui = start_ui();
-          continue;
+        if (!strcmp(type, "power")) {            /* Systeme > Alimentation, depuis l'interface */
+          int r = !strcmp(value, "repos") ? sceSystemStateMgrEnterStandby()
+                : !strcmp(value, "redemarrer") ? sceSystemServiceRequestReboot() : sceSystemServiceRequestPowerOff();
+          logf("alimentation : %s (%d)", value, r);
         }
         if (!strcmp(type, "uninstall")) {
           /* Parametres › Desinstaller : la tuile est fermee puis desinstallee (une appli de
@@ -2173,11 +1747,11 @@ int main(int argc, char **argv) {
             notify("Launcher5 : le lancement a échoué");
             reopen = 1;
           } else launched = !r;                  /* page web : pas de partie a attendre */
-        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii") || !strcmp(type, "x360")) {
+        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii") || !strcmp(type, "x360") || !strcmp(type, "ecam")) {
           /* cwd : « <emulateur> <jeu> » ; le temps de jeu est compte pour le jeu */
           char *sp = strchr(cwd, ' ');
           int r = -1;
-          if (sp) { *sp = 0; r = type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 'x' ? launch_x360(cwd, value, stat(NO_RETURN, &st) != 0) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
+          if (sp) { *sp = 0; r = type[0] == 'e' ? launch_ecam(cwd, value) : type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 'x' ? launch_x360(cwd, value, stat(NO_RETURN, &st) != 0) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
           if (r < 0) {
             notify(type[0] == 'w' ? "Launcher5 : jeu Wii introuvable, vérifie le disque dur" : "Launcher5 : le lancement a échoué");
             reopen = 1;

@@ -2,7 +2,7 @@
  * Launcher5 - lien avec Payload Manager (port 8084 de la console).
  *
  * Launcher5 ne touche jamais aux fichiers de Payload Manager : il lui demande d'ajouter sa
- * source, d'installer Launcher5 depuis cette source, puis de le mettre a jour.
+ * source, d'installer Launcher5 depuis cette source, et s'il existe une nouvelle version.
  *
  * Launcher5 (c) 2026 cedsaill
  */
@@ -25,8 +25,8 @@ void pm_look(PmInfo *p);
    ("" : rien a remplacer) et, si autostart, le met en fin de liste de demarrage. Long (telechargement). NULL si tout va bien, sinon le message. */
 const char *pm_link(const char *old_slot, int autostart);
 
-/* 1 : mis a jour, 0 : rien a faire, -1 : impossible pour l'instant */
-int pm_update(const char *slot);
+/* Launcher5 dans Payload Manager : 2 nouvelle version (latest), 1 a jour, 0 absent, -1 pas de reponse */
+int pm_check(char *latest, size_t n);
 
 /* desinstallation : retire de Payload Manager les copies de Launcher5, leur ligne de demarrage
    et sa source. Nombre de choses retirees, -1 si Payload Manager ne repond pas. */

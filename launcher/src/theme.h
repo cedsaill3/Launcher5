@@ -13,7 +13,7 @@
 
 #define THEME_FILE_LEN 128
 
-enum { BG_ART, BG_GRADIENT, BG_IMAGE, BG_COUNT };           /* arriere-plan */
+enum { BG_ART, BG_GRADIENT, BG_IMAGE, BG_CONSOLE, BG_COUNT };   /* BG_CONSOLE : photo de la console (menus des consoles) */           /* arriere-plan */
 enum { PART_NONE, PART_FEW, PART_MANY, PART_COUNT };         /* quantite de particules */
 enum { PSTYLE_DOTS, PSTYLE_SPARKS, PSTYLE_SNOW, PSTYLE_COUNT };
 enum { CORNER_SQUARE, CORNER_ROUND, CORNER_SOFT, CORNER_COUNT };
@@ -44,6 +44,8 @@ typedef struct Theme {
   int layout;                     /* LAYOUT_* : interface Launcher5 ou facon loader GX */
   int fx_speed;                   /* vitesse de l'effet anime, 10..100 (0 : 50 par defaut) */
   int bg_anim;                    /* 1 : image de fond qui zoome et glisse lentement (carte graphique) */
+  int menu_tr;                    /* transparence des menus (panneau, Parametres), 0..80 % */
+  char icons[48];                 /* pack d'icones (dossier icones/), "" : celui de Launcher5 */
 } Theme;
 
 int theme_builtin_count(void);
@@ -52,7 +54,7 @@ const Theme *theme_builtin(int i);
 int theme_load(const char *path, Theme *t);        /* 0 si lu */
 int theme_save(const char *path, const Theme *t);  /* 0 si enregistre */
 
-/* Fichiers d'un dossier dont l'extension est dans exts (NULL final), tries par nom.
+/* Fichiers d'un dossier dont l'extension est dans exts (NULL final), tries par nom ; exts NULL : ses dossiers.
    Renvoie le nombre trouve ; *out est a liberer avec free(). */
 int theme_list_files(const char *dir, const char *const *exts, char (**out)[THEME_FILE_LEN]);
 
