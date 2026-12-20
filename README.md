@@ -2,7 +2,7 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.24 · [English below](#english)
+**par cedsaill** · v2.5.25 · [English below](#english)
 
 Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Wii U, Xbox 360,
 Switch, 3DS et DS, les homebrews et les payloads. Chaque console a sa section, avec son fond.

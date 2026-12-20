@@ -3377,12 +3377,12 @@ static void draw_flow(void) {
   /* sur PS5 (dessin sans carte graphique) on dessine moins de jaquettes */
   float maxrel = S.lite ? 3.6f : 6.5f, reflrel = S.lite ? 1.5f : 7.0f;
   FlowItem items[32]; int n = 0;
-  float lim = loop ? (nent - 1) / 2.0f + 0.49f : 99;  /* en boucle : chaque jeu une seule fois a l'ecran */
+  float lim = nent / 2.0f;                       /* en boucle : fenetre de nent places, chaque jeu une seule fois */
   int ni = 0;
   for (int i = (int)floorf(S.scroll) - 7; i <= (int)floorf(S.scroll) + 8 && ni < 32; i++) {
     if (!loop && (i < 0 || i >= nent)) continue;
     float rel = i - S.scroll;
-    if (fabsf(rel) > maxrel || fabsf(rel) > lim) continue;
+    if (fabsf(rel) > maxrel || (loop && (rel <= -lim || rel > lim))) continue;
     items[ni].i = loop ? ((i % nent) + nent) % nent : i; items[ni].rel = rel; ni++;
   }
   n = ni;
@@ -3495,12 +3495,12 @@ static void draw_fan(void) {
   WHERE("dessin : eventail");
   int sel = *cur_sel(), loop = flow_looping(), nent = S.nentries, n = 0;
   flow_scroll(sel);
-  float maxrel = S.lite ? 4.6f : 5.6f, R = 1500, lim = loop ? (nent - 1) / 2.0f + 0.49f : 99;
+  float maxrel = S.lite ? 4.6f : 5.6f, R = 1500, lim = nent / 2.0f;
   FlowItem items[32];
   for (int i = (int)floorf(S.scroll) - 6; i <= (int)floorf(S.scroll) + 7 && n < 32; i++) {
     if (!loop && (i < 0 || i >= nent)) continue;
     float rel = i - S.scroll;
-    if (fabsf(rel) > maxrel || fabsf(rel) > lim) continue;
+    if (fabsf(rel) > maxrel || (loop && (rel <= -lim || rel > lim))) continue;
     items[n].i = loop ? ((i % nent) + nent) % nent : i; items[n].rel = rel; n++;
   }
   qsort(items, n, sizeof items[0], cmp_flow);
