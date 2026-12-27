@@ -1391,12 +1391,74 @@ static void scan_ecam(Menu *m) {
   free(g);
 }
 
+/* ------------------------------------------------------------------ */
+/* Jeux Switch 2 : Mariachii les ouvre. ROMs .nup/.nro dans            */
+/* /data/mariachii/roms (ou mariachii/roms sur cle USB). Lancement     */
+/* direct par /data/mariachii/launch.txt (ecrit par le bootstrap).      */
+/* ------------------------------------------------------------------ */
+#define MARIACHII_DIR "/data/mariachii"
+
+static int mar_rom_ext(const char *name) {
+  size_t l = strlen(name);
+  return l > 4 && (!strcasecmp(name + l - 4, ".nup") || !strcasecmp(name + l - 4, ".nro"));
+}
+
+static void scan_mar_dir(Menu *m, const char *who, const char *root, const char *sub, int depth) {
+  char dir[PATH_LEN];
+  snprintf(dir, sizeof dir, "%s%s%s", root, sub[0] ? "/" : "", sub);
+  DIR *d = opendir(dir);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.') continue;
+    char rel[PATH_LEN], full[PATH_LEN];
+    struct stat st;
+    snprintf(rel, sizeof rel, "%s%s%s", sub, sub[0] ? "/" : "", e->d_name);
+    snprintf(full, sizeof full, "%s/%s", dir, e->d_name);
+    if (stat(full, &st)) continue;
+    if (S_ISDIR(st.st_mode)) { if (depth > 0) scan_mar_dir(m, who, root, rel, depth - 1); continue; }
+    if (!mar_rom_ext(e->d_name)) continue;
+    App a = {0};
+    snprintf(a.id, sizeof a.id, "mar:%08x", (unsigned)rom_hash(rel));
+    snprintf(a.path, sizeof a.path, "%s", full);   /* chemin absolu : launch.txt l'accepte */
+    snprintf(a.cat, sizeof a.cat, "%s", who);
+    size_t l = strcspn(e->d_name, "[(");
+    if (l < 2) l = strlen(e->d_name);
+    if (l > strlen(e->d_name) - 4) l = strlen(e->d_name) - 4;
+    snprintf(a.title, sizeof a.title, "%.*s", (int)l, e->d_name);
+    if (!strchr(a.title, ' ')) for (char *c = a.title; *c; c++) if (*c == '.' || *c == '_') *c = ' ';
+    for (size_t k = strlen(a.title); k && strchr(" ._-", a.title[k - 1]); ) a.title[--k] = 0;
+    a.kind = KIND_SWITCH2;
+    if (!menu_find_app(m, a.id)) menu_add_app(m, &a);
+  }
+  closedir(d);
+}
+
+static void scan_mariachii(Menu *m) {
+  const char *mar = NULL;                          /* Mariachii installe : c'est lui qui ouvre les jeux */
+  for (int i = 0; i < m->napps && !mar; i++)
+    if ((m->apps[i].flags & APPF_INSTALLED) && has_word(m->apps[i].title, "mariachii")) mar = m->apps[i].id;
+  if (!mar) return;
+  char who[ID_LEN], root[PATH_LEN];
+  snprintf(who, sizeof who, "%s", mar);
+  P(root, sizeof root, MARIACHII_DIR "/roms", NULL, NULL);
+  scan_mar_dir(m, who, root, "", 3);
+  static const char *const DRV[] = { "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3", "/mnt/usb4",
+                                     "/mnt/usb5", "/mnt/usb6", "/mnt/usb7", "/mnt/ext0", "/mnt/ext1" };
+  for (int i = 0; i < 10; i++) {
+    char u[PATH_LEN];
+    P(u, sizeof u, "%s/mariachii/roms", DRV[i], NULL);
+    scan_mar_dir(m, who, u, "", 3);
+  }
+}
+
 void scan_all(Menu *m) {
   /* sortie vers l'accueil de la console (Reglages > Quitter) */
   add_system(m, "sys:home", "Quitter vers l'accueil PS5");
   scan_installed(m);
   scan_homebrew(m);
   scan_switch(m);
+  scan_mariachii(m);
   scan_ps2(m);
   scan_wii(m);
   scan_x360(m);

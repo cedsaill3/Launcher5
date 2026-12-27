@@ -230,7 +230,10 @@ int plat_launch(Menu *m, App *a, char *msg, size_t n) {
     /* le bootstrap ouvre l'emulateur en lui donnant le jeu : « PPSA99016 nx:06c88c7d » */
     char who[ID_LEN * 2 + 16];
     snprintf(who, sizeof who, "%s %s", a->cat, a->id);
-    if (write_request(kind == KIND_PS2 ? "ps2" : kind == KIND_X360 ? "x360" : "switch", a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
+    /* jeu Switch 2 range dans Mariachii (id « mar: ») : lancement direct par launch.txt */
+    const char *rtype = kind == KIND_PS2 ? "ps2" : kind == KIND_X360 ? "x360"
+                      : !strncmp(a->id, "mar:", 4) ? "mariachii" : "switch";
+    if (write_request(rtype, a->path, who)) { snprintf(msg, n, tr("Impossible de lancer %s"), name); return -1; }
     snprintf(msg, n, tr("Lancement de « %s »…"), name);
     plat_log("demande de lancement avec emulateur : %s (%s)", a->path, who);
     return 0;

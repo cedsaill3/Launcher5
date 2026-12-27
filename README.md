@@ -80,7 +80,7 @@ depuis Payload Manager. Tes réglages, favoris et dossiers sont conservés.
 **Paramètres › Console et aide › Désinstaller Launcher5** (en gardant tes réglages ou en effaçant tout).
 Tout est retiré, Payload Manager compris. Pas besoin de redémarrer.
 
-Testé sur CFI-1216A, firmware 13.60.
+Testé sur CFI-1216A, firmware 13.60. Compatible aussi avec les firmwares 14.xx.
 
 ## Jeux Switch
 > **ProsperoEden doit être installé et configuré** avant de lancer un jeu `.nsp` ou `.xci` :

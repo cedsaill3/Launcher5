@@ -633,7 +633,43 @@ static int draw_icon_tex(SDL_Texture *t, int cx, int cy, int sz, uint32_t tint, 
 }
 /* icone d'une section centree en (cx, cy), taille sz ; 0 si aucune image (le symbole reste) */
 static int draw_sec_icon(int s, int cx, int cy, int sz, uint32_t tint, int alpha) { return draw_icon_tex(sec_icon_tex(s), cx, cy, sz, tint, alpha); }
-#define EMPTY_HINT (S.sec >= SEC_USER ? "Ajoute des jeux avec △ › Changer de catégorie." : S.sec == SEC_PS5 || S.sec == SEC_PS4 ? "Aucun jeu installé pour le moment." : "Lance des jeux pour remplir cette section.")
+/* une des sections de console (jeux d'une plateforme) */
+static int sec_is_console(int s) {
+  return s == SEC_PS5 || s == SEC_PS4 || s == SEC_PS2 || s == SEC_WII || s == SEC_WIIU ||
+         s == SEC_X360 || s == SEC_NX || s == SEC_NX2 || s == SEC_N3DS || s == SEC_NDS;
+}
+/* Prospero Store installe sur la console (sinon NULL) : pour l'ouvrir depuis une section vide */
+static App *prospero_store(void) {
+  for (int i = 0; i < S.menu.napps; i++) {
+    App *a = &S.menu.apps[i];
+    if (!(a->flags & APPF_INSTALLED)) continue;
+    int p = 0, st = 0;
+    for (const char *c = a->title; *c; c++) {
+      if (!strncasecmp(c, "prospero", 8)) p = 1;
+      if (!strncasecmp(c, "store", 5)) st = 1;
+    }
+    if (p && st) return a;
+  }
+  return NULL;
+}
+/* message quand une section console est vide : dit quoi/ou installer */
+static const char *empty_hint(void) {
+  switch (S.sec) {
+    case SEC_PS5:  return "Aucun jeu PS5.  Installe tes jeux (ShadowMount) pour les voir ici.";
+    case SEC_PS4:  return "Aucun jeu PS4.  Installe tes jeux (ShadowMount) pour les voir ici.";
+    case SEC_PS2:  return "Aucun jeu PS2.  Émulateur PS5SX2 (Prospero Store) ; jeux dans /data/PCSX2/games ou sur USB.";
+    case SEC_WII:  return "Aucun jeu Wii.  Émulateur Porpoise (Prospero Store) ; disque WBFS ou fichiers .wbfs.";
+    case SEC_WIIU: return "Aucun jeu Wii U.  PS5-ECAM (Prospero Store) ; jeux dans /data/cemu/games.";
+    case SEC_X360: return "Aucun jeu Xbox 360.  Émulateur (Prospero Store) ; jeux dans /data/xbox360.";
+    case SEC_NX:   return "Aucun jeu Switch.  ProsperoEden (Prospero Store) ; ROMs dans /data/prosperoeden/roms.";
+    case SEC_NX2:  return "Aucun jeu Switch 2.  Mariachii (Prospero Store) ; ROMs .nup/.nro dans /data/mariachii/roms.";
+    case SEC_N3DS: return "Aucun jeu 3DS.  PS5-ECAM (Prospero Store) ; jeux dans /data/azahar/games.";
+    case SEC_NDS:  return "Aucun jeu DS.  PS5-ECAM (Prospero Store) ; jeux dans /data/melonds/games.";
+  }
+  if (S.sec >= SEC_USER) return "Ajoute des jeux avec △ › Changer de catégorie.";
+  return "Lance des jeux pour remplir cette section.";
+}
+#define EMPTY_HINT empty_hint()
 
 /* --- Recherche (L3 / R3 ou △ › Rechercher) : jeux, homebrews, payloads, reglages --- */
 static char search_q[NAME_LEN];                  /* recherche en cours (vide : aucune) */
@@ -761,7 +797,10 @@ static void update_sections(void) {
   if (sec_cnt[SEC_TOP] > 20) sec_cnt[SEC_TOP] = 20;
   for (int c = 0; c < UCAT_MAX; c++) S.sec_has[SEC_USER + c] = S.menu.ucats[c][0] != 0;   /* meme vides */
   S.sec_has[SEC_MODS] = 1;                       /* patchs de jeux */
-  S.sec_has[SEC_PS5] = S.sec_has[SEC_PS4] = 1;   /* jeux de la console : toujours la, meme vides */
+  /* sections de console : toujours visibles, meme vides (affichent alors ou installer) */
+  S.sec_has[SEC_PS5] = S.sec_has[SEC_PS4] = S.sec_has[SEC_PS2] = S.sec_has[SEC_WII] =
+    S.sec_has[SEC_WIIU] = S.sec_has[SEC_X360] = S.sec_has[SEC_NX] = S.sec_has[SEC_NX2] =
+    S.sec_has[SEC_N3DS] = S.sec_has[SEC_NDS] = 1;
 }
 
 static int *cur_sel(void) { return &S.sec_sel[S.sec]; }
@@ -3874,6 +3913,9 @@ static void cs_hints(int x, int y, uint32_t c, int align) {
 
 static void cs_empty(int x, int y, uint32_t c, int align) {
   draw_text(S.f36, EMPTY_HINT, x, y, c, align, W - 200);
+  /* Prospero Store installe : ligne pour l'ouvrir d'une touche (✕) */
+  if (sec_is_console(S.sec) && prospero_store())
+    draw_text(S.f30, "✕  Ouvrir Prospero Store", x, y + 52, c, align, W - 200);
 }
 
 static void cs_battery(int x, int y, uint32_t c) {   /* petite pile, a droite de l'heure */
@@ -8645,6 +8687,7 @@ static void handle_inner(int in) {
   switch (in) {
   case IN_OK:
     if (e) launch(e->app);
+    else if (sec_is_console(S.sec)) { App *ps = prospero_store(); if (ps) launch(ps); }   /* section vide : ouvre Prospero Store */
     break;
   case IN_BACK:
     if (search_q[0]) { search_q[0] = 0; *cur_sel() = 0; S.scroll = 0; toast("Recherche effacée"); break; }

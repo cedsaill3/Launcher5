@@ -57,6 +57,7 @@
 #define DB_COPY       DATA_DIR "/appinfo.db"
 #define PID_PATH      DATA_DIR "/bootstrap.pid"
 #define NO_RETURN     DATA_DIR "/no_auto_return"
+#define MARIACHII_DIR "/data/mariachii"           /* emulateur Switch 2 : ouvre le jeu nomme dans launch.txt */
 #define SESSIONS_PATH DATA_DIR "/sessions.txt"
 #define TILE_MARK     DATA_DIR "/cache/tuile"   /* la tuile a ete posee par Launcher5 */
 #define PM_MARK       DATA_DIR "/cache/payload-manager"   /* question Payload Manager deja posee */
@@ -1076,6 +1077,20 @@ static int launch_switch(const char *eden_id, char *rom) {
   return launch_title_args(eden_id, argv);
 }
 
+/* Jeu Switch 2 : Mariachii n'a pas d'argument de lancement ; il lit /data/mariachii/launch.txt
+   au demarrage (une ligne : le chemin du jeu) et ouvre ce jeu directement. On ecrit ce fichier
+   puis on ouvre Mariachii ; le launcher efface launch.txt a sa prochaine ouverture. */
+static int launch_mariachii(const char *mar_id, char *rom) {
+  struct stat st;
+  if (stat(rom, &st)) { logf("jeu Switch 2 introuvable : %s", rom); return -1; }
+  FILE *f = fopen(MARIACHII_DIR "/launch.txt", "w");
+  if (f) { fprintf(f, "%s\n", rom); fclose(f); }
+  else { logf("jeu Switch 2 : launch.txt non ecrit"); return -1; }
+  logf("jeu Switch 2 avec Mariachii : %s", rom);
+  char *argv[] = { NULL };
+  return launch_title_args(mar_id, argv);
+}
+
 /* Jeu Wii U, 3DS ou DS : PS5-ECAM demarre directement le jeu donne par « --rom » et se ferme
    quand on le quitte (« --exit-after-game ») : on revient alors au launcher. */
 static int launch_ecam(const char *emu_id, char *rom) {
@@ -1365,6 +1380,7 @@ static time_t gpu_started;               /* heure du lancement de l'interface GP
 static pid_t start_ui(void) {
   export_catalog();                      /* a jour a chaque ouverture */
   remove(REQUEST_PATH);
+  remove(MARIACHII_DIR "/launch.txt");   /* lancement Switch 2 consomme : evite que Mariachii rouvre le meme jeu */
 #ifdef L5_HAVE_GPU
   struct stat gs;
   if (gpu_pending && stat(GPU_OK, &gs)) logf("interface GPU : pas d'image au dernier lancement");
@@ -1751,11 +1767,11 @@ int main(int argc, char **argv) {
             notify("Launcher5 : le lancement a échoué");
             reopen = 1;
           } else launched = !r;                  /* page web : pas de partie a attendre */
-        } else if (!strcmp(type, "switch") || !strcmp(type, "ps2") || !strcmp(type, "wii") || !strcmp(type, "x360") || !strcmp(type, "ecam")) {
+        } else if (!strcmp(type, "switch") || !strcmp(type, "mariachii") || !strcmp(type, "ps2") || !strcmp(type, "wii") || !strcmp(type, "x360") || !strcmp(type, "ecam")) {
           /* cwd : « <emulateur> <jeu> » ; le temps de jeu est compte pour le jeu */
           char *sp = strchr(cwd, ' ');
           int r = -1;
-          if (sp) { *sp = 0; r = type[0] == 'e' ? launch_ecam(cwd, value) : type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 'x' ? launch_x360(cwd, value, stat(NO_RETURN, &st) != 0) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
+          if (sp) { *sp = 0; r = type[0] == 'e' ? launch_ecam(cwd, value) : type[0] == 'w' ? launch_wii(cwd, value) : type[0] == 'x' ? launch_x360(cwd, value, stat(NO_RETURN, &st) != 0) : type[0] == 'm' ? launch_mariachii(cwd, value) : type[0] == 's' ? launch_switch(cwd, value) : launch_ps2(cwd, value, stat(NO_RETURN, &st) != 0); }
           if (r < 0) {
             notify(type[0] == 'w' ? "Launcher5 : jeu Wii introuvable, vérifie le disque dur" : "Launcher5 : le lancement a échoué");
             reopen = 1;
