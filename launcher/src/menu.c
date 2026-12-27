@@ -31,6 +31,7 @@ static void apply_cat(Menu *m, App *a) {
   a->forced = CAT_AUTO;
   if (a->kind0 != KIND_SYSTEM && a->kind0 != KIND_PAYLOAD)
     for (int i = 0; i < m->ncats; i++) if (!strcmp(m->cats[i].id, a->id)) { a->forced = m->cats[i].cat; break; }
+  if (a->forced == CAT_MEDIA || a->forced == CAT_EMU) a->forced = CAT_AUTO;   /* categories supprimees : retour automatique */
   a->kind = a->forced == CAT_AUTO || a->forced >= CAT_COUNT ? a->kind0 : KINDS[a->forced];
 }
 

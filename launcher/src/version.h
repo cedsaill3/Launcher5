@@ -5,6 +5,6 @@
  */
 #pragma once
 
-#define L5_VERSION "2.5.26"
-#define L5_PLUGIN_VERSION "2.62"   /* meme version au format « N.NN » (plugin OnionHEN) */
+#define L5_VERSION "2.5.27"
+#define L5_PLUGIN_VERSION "2.63"   /* meme version au format « N.NN » (plugin OnionHEN) */
 #define L5_AUTHOR  "cedsaill"

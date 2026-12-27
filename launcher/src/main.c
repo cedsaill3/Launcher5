@@ -5312,10 +5312,11 @@ static void open_category(App *a) {
   S.nchoices = 0; S.csel = 0; S.quick = 0;
   snprintf(S.ctx_title, sizeof S.ctx_title, tr("Ranger « %s » dans…"), menu_display_name(&S.menu, a));
   int in = 0;
-  for (int c = CAT_AUTO + 1; c < CAT_MAX; c++) in += sec_match(cat_sec(c), a);
+  for (int c = CAT_AUTO + 1; c < CAT_MAX; c++) if (!(c < CAT_COUNT && SEC_GONE(cat_sec(c)))) in += sec_match(cat_sec(c), a);
   for (int k = CAT_AUTO + 1; k < CAT_MAX; k++) {
     int c = k <= UCAT_MAX ? CAT_COUNT + k - 1 : k - UCAT_MAX;   /* les siennes d'abord */
     if (c >= CAT_COUNT && !S.menu.ucats[c - CAT_COUNT][0]) continue;
+    if (c < CAT_COUNT && SEC_GONE(cat_sec(c))) continue;        /* categories supprimees (Medias, Emulateurs) */
     if (in != 1 || !sec_match(cat_sec(c), a)) add_choice(sec_name(cat_sec(c)), ACT_CAT0 + c);   /* pas celle ou il est deja */
   }
   add_choice("+ Nouvelle catégorie…", ACT_NEWCAT_FOR);
