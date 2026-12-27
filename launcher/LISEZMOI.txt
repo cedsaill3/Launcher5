@@ -9,10 +9,9 @@ INSTALLATION
   1. PS5 jailbreakée avec un chargeur ELF actif (port 9021) et
      Payload Manager installé.
   2. Envoie le fichier launcher5.elf au port 9021.
-  3. Au premier lancement, kstuff-ng et ShadowMountPlus sont
-     téléchargés (empreintes vérifiées) et Launcher5 demande
-     « Ajouter à Payload Manager ? ». Avec « Oui », il démarre avec
-     la console.
+  3. Au premier lancement, Launcher5 demande « Ajouter à Payload
+     Manager ? ». Avec « Oui », il démarre avec la console.
+     kstuff-ng et ShadowMountPlus sont lancés par Payload Manager.
 
 MISES À JOUR
   Pour recevoir les mises à jour, ajoute le dépôt Launcher5 dans
@@ -60,9 +59,9 @@ INSTALL
   1. Jailbroken PS5 with an ELF loader running (port 9021) and
      Payload Manager installed.
   2. Send launcher5.elf to port 9021.
-  3. On first launch, kstuff-ng and ShadowMountPlus are downloaded
-     (verified checksums) and Launcher5 asks "Add to Payload
-     Manager?". With "Yes", it starts with the console.
+  3. On first launch, Launcher5 asks "Add to Payload Manager?".
+     With "Yes", it starts with the console. kstuff-ng and
+     ShadowMountPlus are launched by Payload Manager.
 
 UPDATES
   To get updates, add the Launcher5 repository to Payload Manager

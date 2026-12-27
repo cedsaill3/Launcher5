@@ -2,11 +2,11 @@
 
 # Launcher5 — game loader pour PS5
 
-**par cedsaill** · v2.5.25 · [English below](#english)
+**par cedsaill** · v2.5.27 · [English below](#english)
 
 Launcher5 est un launcher de jeux pour PS5 jailbreakée. Il regroupe les jeux PS5, PS4, PS2, Wii, Wii U, Xbox 360,
 Switch, 3DS et DS, les homebrews et les payloads. Chaque console a sa section, avec son fond.
-Au premier lancement, il installe kstuff et ShadowMount et s'ajoute au démarrage de la console.
+Au premier lancement, il s'ajoute au démarrage de la console. kstuff et ShadowMount sont lancés par Payload Manager.
 
 **Launcher5 charge directement les disques durs WBFS de la Wii** : branche ton disque sur la PS5, tes jeux
 apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
@@ -46,8 +46,8 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 | ![Mods](docs/mods.jpg) | ![Paramètres](docs/parametres.jpg) |
 
 ## Fonctions
-- **Automatique** : kstuff et ShadowMount installés et lancés à chaque allumage, jeux prêts à l'ouverture
-- **Toujours la dernière version de kstuff-ng** : vérifiée une fois par jour, en place à l'allumage suivant
+- **Automatique** : kstuff et ShadowMount lancés par Payload Manager à chaque allumage, jeux prêts à l'ouverture
+- **Launcher5 à jour** : vérifie GitHub une fois par jour, installe la dernière version avec ✕
 - **Une section par console** : PS5, PS4, PS2, Wii, Wii U, Xbox 360, Switch, 3DS et DS, chacune avec son fond ;
   le pavé tactile passe aussi en Cover Flow, Grille, Carrousel ou Éventail
 - **Vrais boîtiers et vraies jaquettes** pour toutes les consoles, téléchargées toutes seules depuis la
@@ -60,7 +60,7 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 - **Mods** : patchs de jeux installés depuis leur source, réglages et « Jouer avec le patch »
 - **Tes propres catégories** : △ › Changer de catégorie › + Nouvelle catégorie ; favoris, noms perso, jeux masqués, temps de jeu
 - **Tes images et ta musique** : remplace le fond de n'importe quelle section, économiseur d'écran en diaporama des fonds, sons d'interface
-- **Réglages en plein écran** : alimentation, état de la console (**✕ Tout réparer**), mises à jour, démarrage, désinstallation
+- **Réglages en plein écran** : alimentation, état de la console, mises à jour, démarrage, désinstallation
 - **Mises à jour par Payload Manager** : ajoute le dépôt Launcher5 dans Payload Manager pour les recevoir
 - Français, anglais, espagnol, allemand, italien, portugais selon la langue de la console
 - Tuile **Launcher5** sur l'accueil de la PS5, affichage par la carte graphique (4K, 60 images/s)
@@ -70,7 +70,7 @@ apparaissent et se lancent, sans conversion ni copie ([jeux Wii](#jeux-wii)).
 1. PS5 jailbreakée avec un chargeur ELF actif (port 9021) et **Payload Manager** installé.
 2. Télécharge `launcher5.elf` dans les [Releases](../../releases) et envoie-le au port 9021.
 3. Le launcher installe sa tuile **Launcher5** sur l'accueil et s'ouvre.
-4. Au premier lancement, il installe kstuff et ShadowMount puis demande **Ajouter à Payload Manager ?**
+4. Au premier lancement, il demande **Ajouter à Payload Manager ?**
    (« Non » choisi d'avance). Avec « Oui », Launcher5 est ajouté avec son icône et démarre avec la console.
 
 **Tu as déjà une version précédente** : envoie le nouveau `launcher5.elf` au port 9021, ou mets-le à jour
@@ -226,7 +226,7 @@ et restent la propriété de leurs auteurs.
 
 **Launcher5** is a game launcher for jailbroken PS5 consoles, by **cedsaill**. It brings together PS5, PS4, PS2, Wii,
 Wii U, Xbox 360, Switch, 3DS and DS games, homebrew and payloads. Every console has its own section
-with its own background. On first launch it installs kstuff and ShadowMount and adds itself to the console startup.
+with its own background. On first launch it adds itself to the console startup. kstuff and ShadowMount are launched by Payload Manager.
 
 **Launcher5 loads WBFS Wii hard drives directly**: plug your drive into the PS5, your games show up and start,
 with no conversion and no copy.
@@ -269,7 +269,7 @@ drive (`.iso`, extracted game with `default.xex`, GOD, XBLA). They show up in **
 cover; ✕ starts the game. To return to Launcher5, click the touchpad and close the emulator. Covers come from
 [XboxUnity](https://xboxunity.net). Launcher5 does not provide games.
 
-**Always the latest kstuff-ng:** checked once a day, used at the next boot.
+**Launcher5 stays up to date:** it checks GitHub once a day and installs the latest version with ✕.
 
 **Wii U, 3DS and DS games:** **PS5-ECAM must be installed first**. Put your games in `/data/cemu/games/` (Wii U),
 `/data/azahar/games/` (3DS) and `/data/melonds/games/` (DS); they show up with their name and cover and start with ✕.
